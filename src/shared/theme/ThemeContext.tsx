@@ -43,6 +43,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
  *    optimistic-update + sessiz hata toleransi deseni yeniden kullanilir.
  * 4) Logout'ta (bkz. madde 13) bir onceki kullanicinin tercihi sizmasin diye local depo
  *    temizlenir ve mod "system"e doner.
+ * 5) Misafir (status "signedOut") her zaman acik temayi gorur; uye tercihi etkilenmez.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { status } = useAuth();
@@ -94,18 +95,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [updateProfile],
   );
 
+  // Misafir modu (giris yapilmamis): uygulama her zaman acik temada gorunur. Uye kendi tercihini (profil/yerel)
+  // kullanir; giris yapinca profildeki tercih, cikis yapinca yeniden acik tema gecerli olur.
+  const effectiveMode: AppearanceMode = status === "signedOut" ? "light" : mode;
+
   const resolvedScheme: ResolvedScheme = useMemo(() => {
-    if (mode === "system") {
+    if (effectiveMode === "system") {
       return deviceScheme === "light" ? "light" : "dark";
     }
-    return mode;
-  }, [mode, deviceScheme]);
+    return effectiveMode;
+  }, [effectiveMode, deviceScheme]);
 
   const colors = useMemo(() => tokensFor(resolvedScheme), [resolvedScheme]);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ mode, resolvedScheme, colors, isDark: resolvedScheme === "dark", setThemeMode }),
-    [mode, resolvedScheme, colors, setThemeMode],
+    () => ({ mode: effectiveMode, resolvedScheme, colors, isDark: resolvedScheme === "dark", setThemeMode }),
+    [effectiveMode, resolvedScheme, colors, setThemeMode],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
