@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react-native";
 
-import { BrandSplash, SPLASH_BADGE, SPLASH_TAGLINE } from "../BrandSplash";
+import { BrandSplash } from "../BrandSplash";
 
 jest.mock("expo-splash-screen", () => ({ hideAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock("../../motion/useReducedMotion", () => ({ useReducedMotion: () => true }));
@@ -9,11 +9,12 @@ describe("BrandSplash", () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  it("slogan ve rozeti gosterir, uygulama hazir olana kadar kapanmaz", async () => {
+  it("yalnizca logoyu gosterir (slogan/rozet yok), uygulama hazir olana kadar kapanmaz", async () => {
     const onFinish = jest.fn();
     const { rerender } = await render(<BrandSplash ready={false} onFinish={onFinish} />);
-    expect(screen.getByText(SPLASH_TAGLINE)).toBeTruthy();
-    expect(screen.getByText(SPLASH_BADGE)).toBeTruthy();
+    expect(screen.getByTestId("brand-splash")).toBeTruthy();
+    expect(screen.queryByText(/Daha akıllı antrenman/)).toBeNull();
+    expect(screen.queryByText(/ANTRENMAN/)).toBeNull();
 
     await act(async () => {
       jest.advanceTimersByTime(3000);
