@@ -5,6 +5,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getUnreadNotificationCount } from "../../../services/api/notifications";
 
+import { useRequireAuth } from "../../../shared/auth/access";
+import { useAuth } from "../../../shared/auth/AuthContext";
 import { useNavigationGuard } from "../../../shared/navigation/useNavigationGuard";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import { useCart, useFavorites } from "../hooks";
@@ -25,10 +27,12 @@ export function CartButton() {
   const guard = useNavigationGuard();
   const { colors } = useTheme();
   const { totals } = useCart();
+  // Sepet uyelere ozeldir: misafirde nedenini anlatan giris ekrani acilir, giristen sonra sepete gidilir.
+  const requireAuth = useRequireAuth();
   return (
     <Pressable
       testID="cart-button"
-      onPress={guard(() => router.push(storeRoutes.cart()))}
+      onPress={guard(() => requireAuth("cart", () => router.push(storeRoutes.cart()), { returnTo: "/pages/store/cart" }))}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={totals.itemCount > 0 ? `Sepet, ${totals.itemCount} ürün` : "Sepet"}
@@ -44,11 +48,14 @@ export function CartButton() {
 export function StoreProfileButton() {
   const router = useRouter();
   const guard = useNavigationGuard();
+  const requireAuth = useRequireAuth();
   const { colors } = useTheme();
   return (
     <Pressable
       testID="store-profile-button"
-      onPress={guard(() => router.navigate(storeRoutes.profile()))}
+      onPress={guard(() =>
+        requireAuth("profile", () => router.navigate(storeRoutes.profile()), { returnTo: "/pages/store-profile" }),
+      )}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel="Profilim"
@@ -66,9 +73,17 @@ export function StoreNotificationsButton() {
   const guard = useNavigationGuard();
   const { colors } = useTheme();
   const [unread, setUnread] = useState(0);
+  const { status } = useAuth();
+  const signedIn = status === "signedIn";
+  const requireAuth = useRequireAuth();
 
   useFocusEffect(
     useCallback(() => {
+      // Bildirimler kullaniciya ozeldir; misafirde sayi istenmez.
+      if (!signedIn) {
+        setUnread(0);
+        return undefined;
+      }
       const controller = new AbortController();
       getUnreadNotificationCount(undefined, controller.signal, "mbshop")
         .then(setUnread)
@@ -76,13 +91,15 @@ export function StoreNotificationsButton() {
           // Sayi alinamazsa zil rozetsiz gosterilir.
         });
       return () => controller.abort();
-    }, []),
+    }, [signedIn]),
   );
 
   return (
     <Pressable
       testID="store-notifications-button"
-      onPress={guard(() => router.push(storeRoutes.notifications()))}
+      onPress={guard(() =>
+        requireAuth("notifications", () => router.push(storeRoutes.notifications()), { returnTo: "/pages/store/notifications" }),
+      )}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={unread > 0 ? `MB Shop bildirimleri, ${unread} okunmamış` : "MB Shop bildirimleri"}
@@ -99,10 +116,11 @@ export function FavoritesButton() {
   const guard = useNavigationGuard();
   const { colors } = useTheme();
   const { favoriteIds } = useFavorites();
+  const requireAuth = useRequireAuth();
   return (
     <Pressable
       testID="favorites-button"
-      onPress={guard(() => router.push(storeRoutes.favorites()))}
+      onPress={guard(() => requireAuth("favorites", () => router.push(storeRoutes.favorites()), { returnTo: "/pages/store/favorites" }))}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={favoriteIds.length > 0 ? `Favoriler, ${favoriteIds.length} ürün` : "Favoriler"}

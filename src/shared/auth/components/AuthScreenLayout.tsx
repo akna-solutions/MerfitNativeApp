@@ -10,7 +10,7 @@ type Props = {
   subtitle?: string;
   children?: ReactNode;
   footer?: ReactNode;
-  /** Ust ustteki geri butonu; varsayilan: onceki ekrana don, yoksa karsilama ekranina. */
+  /** Ust ustteki geri butonu; varsayilan: onceki ekrana don, yoksa ana sayfaya (misafir olarak). */
   onBack?: () => void;
   showBack?: boolean;
   /** Basligin ustunde gosterilen durum rozeti (bkz. AuthStatusIcon). */
@@ -31,7 +31,7 @@ export function AuthScreenLayout({ title, subtitle, children, footer, onBack, sh
     } else if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/pages/welcome");
+      router.replace("/pages/dashboard");
     }
   };
 

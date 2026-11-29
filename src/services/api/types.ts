@@ -421,6 +421,10 @@ export type WorkoutListItem = {
 export type WorkoutExerciseSummary = {
   exerciseId: number;
   name: string;
+  /** Egzersizin genel aciklamasi; eski backend yanitlarinda alan gelmez. */
+  description?: string | null;
+  /** Nasil yapilacagina dair talimatlar; eski backend yanitlarinda alan gelmez. */
+  instructions?: string | null;
   order: number;
   sets: number;
   reps: number | null;

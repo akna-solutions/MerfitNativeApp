@@ -13,6 +13,7 @@ import { CircleReveal, RevealLoader, RevealOrigin } from "../../../shared/naviga
 import { circleTab, navbarRoute } from "../../../shared/navigation/navbarRoutes";
 import { BRAND_BLACK } from "../../../shared/brand/brandMark";
 import { useStore } from "../../../features/store/hooks";
+import { AuthReason, useRequireAuth } from "../../../shared/auth/access";
 
 // Yuvarlak buton gecisinde marka siyahi ekranda hedef bolumun yazi logosu ve kisa aciklamasi (bkz. CircleReveal).
 const LOADERS: Partial<Record<NavTab, RevealLoader>> = {
@@ -41,10 +42,19 @@ const ROUTE_TO_TAB: Record<string, NavTab> = {
 // sag ustundeki profil butonundan acilir; acikken navbar'da hicbir menu secili gorunmez.
 const STORE_ROUTES = new Set(["store", "store-categories", "store-cart", "store-profile"]);
 
+// Misafir modu: bu navbar menuleri uyelere ozeldir. Misafir dokundugunda ekran degismez; nedenini anlatan
+// Login / Register ekrani acilir ve giristen sonra o menuye donulur. Ana sayfa, Antrenman ve MB Shop herkese aciktir.
+const MEMBER_ONLY_TABS: Partial<Record<NavTab, AuthReason>> = {
+  nutrition: "nutrition",
+  cart: "cart",
+  profile: "profile",
+};
+
 export default function TabsLayout() {
   const reducedMotion = useReducedMotion();
   const router = useRouter();
   const { isLoading: storeLoading } = useStore();
+  const requireAuth = useRequireAuth();
   // Yuvarlak navbar butonundan (Store / uygulamaya don) buyuyen daire animasyonu; null iken animasyon yoktur.
   const [reveal, setReveal] = useState<{ origin: RevealOrigin; target: NavTab; variant: NavVariant } | null>(null);
   return (
@@ -68,7 +78,15 @@ export default function TabsLayout() {
             active={active}
             // tabBar render-prop'undaki `navigation`'a baglanmak yerine router kullaniyoruz;
             // boylece prop eksik/bayat geldiginde bile gecis calisir.
-            onChange={(tab) => router.navigate(navbarRoute(tab, variant))}
+            onChange={(tab) => {
+              const target = navbarRoute(tab, variant);
+              const reason = MEMBER_ONLY_TABS[tab];
+              if (!reason) {
+                router.navigate(target);
+                return;
+              }
+              requireAuth(reason, () => router.navigate(target), { returnTo: target as unknown as string });
+            }}
             // "Hareketi azalt" acikken daire animasyonu atlanir, gecis dogrudan yapilir.
             onCircleOpen={reducedMotion ? undefined : (origin) => setReveal({ origin, target: circleTab(variant), variant })}
           />

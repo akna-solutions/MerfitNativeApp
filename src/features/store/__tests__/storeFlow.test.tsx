@@ -27,6 +27,7 @@ jest.mock("expo-router", () => {
   return {
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockParams,
+    usePathname: () => "/pages/store",
     useFocusEffect: (cb: () => void | (() => void)) => React.useEffect(cb, [cb]),
   };
 });
@@ -82,8 +83,30 @@ beforeEach(() => {
 });
 
 describe("Oturum ve yukleme", () => {
-  it("oturum yokken sunucuya istek atmaz", async () => {
+  it("misafir (oturum yok) yalnizca herkese acik katalogu yukler; sepet, favori, adres ve siparis istenmez", async () => {
     mockAuth.status = "signedOut";
+    const fake = createFakeStore();
+    const categories = jest.spyOn(fake.services.catalog, "getCategories");
+    const cart = jest.spyOn(fake.services.cart, "get");
+    const favorites = jest.spyOn(fake.services.favorites, "list");
+    const addresses = jest.spyOn(fake.services.addresses, "list");
+    const orders = jest.spyOn(fake.services.orders, "list");
+    await render(
+      <StoreProvider services={fake.services}>
+        <Probe />
+      </StoreProvider>,
+    );
+    await waitFor(() => expect(store().categories.length).toBeGreaterThan(0));
+    expect(categories).toHaveBeenCalled();
+    expect(cart).not.toHaveBeenCalled();
+    expect(favorites).not.toHaveBeenCalled();
+    expect(addresses).not.toHaveBeenCalled();
+    expect(orders).not.toHaveBeenCalled();
+    expect(store().cart.items).toEqual([]);
+  });
+
+  it("oturum kontrolu surerken sunucuya istek atmaz", async () => {
+    mockAuth.status = "loading";
     const fake = createFakeStore();
     const spy = jest.spyOn(fake.services.catalog, "getCategories");
     await render(

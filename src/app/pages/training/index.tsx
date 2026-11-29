@@ -35,6 +35,7 @@ import { activeWorkoutParams } from "../../../shared/workout/planDays";
 import { GenerateForm } from "./components/GenerateForm";
 import { ProgramDayCard } from "./components/ProgramDayCard";
 import { ProgressSection } from "./components/ProgressSection";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 type State = {
   active: TrainingProgram | null;
@@ -54,7 +55,7 @@ function errorText(error: unknown, fallback: string) {
  * Kisisel antrenman programi: olusturma, aktif versiyon, onay bekleyen yeni versiyon (degisiklikler ve
  * gerekceleriyle), egzersiz alternatifi, gelisim ozeti ve dogrulanmis AI aciklamasi.
  */
-export default function TrainingProgramScreen() {
+function TrainingProgramScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [state, setState] = useState<State>(EMPTY);
@@ -406,3 +407,12 @@ const styles = StyleSheet.create({
   volumeLabel: { fontSize: 13, fontWeight: "600" },
   volumeValue: { fontSize: 12 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function TrainingProgramScreenGuarded() {
+  return (
+    <AuthGate reason="personalWorkout" icon="sparkles-outline">
+      <TrainingProgramScreen />
+    </AuthGate>
+  );
+}

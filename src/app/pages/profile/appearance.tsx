@@ -5,6 +5,7 @@ import { ProfileDetailShell } from "../../../shared/profile/components/ProfileDe
 import { AppearanceMode } from "../../../shared/profile/types";
 import { APPEARANCE_LABELS } from "../../../shared/theme/labels";
 import { useTheme } from "../../../shared/theme/ThemeContext";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 const OPTIONS: {
   value: AppearanceMode;
@@ -16,7 +17,7 @@ const OPTIONS: {
   { value: "dark", description: "Her zaman koyu tema kullan", icon: "moon-outline" },
 ];
 
-export default function AppearanceRoute() {
+function AppearanceRoute() {
   const { mode, setThemeMode, colors } = useTheme();
 
   return (
@@ -89,3 +90,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function AppearanceRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <AppearanceRoute />
+    </AuthGate>
+  );
+}

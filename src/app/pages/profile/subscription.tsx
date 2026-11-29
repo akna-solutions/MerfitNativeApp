@@ -10,6 +10,7 @@ import { usePlus } from "../../../shared/plus/PlusContext";
 import { ProfileDetailShell } from "../../../shared/profile/components/ProfileDetailShell";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import { OnboardingButton } from "../onboarding/components/OnboardingButton";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 // Abonelikler App Store / Google Play uzerinden yonetilir; iptal ve plan degisikligi oradan yapilir.
 const STORE_SUBSCRIPTION_URLS = {
@@ -43,7 +44,7 @@ function formatPrice(product: SubscriptionProductItem) {
   return `${amount} ${product.currency} / ${PERIOD_LABELS[product.billingPeriod]}`;
 }
 
-export default function SubscriptionRoute() {
+function SubscriptionRoute() {
   const { colors } = useTheme();
   const { isPlusUser, subscription, reloadSubscription, openPlusModal } = usePlus();
   const [isLoading, setIsLoading] = useState(subscription === null);
@@ -211,3 +212,12 @@ const styles = StyleSheet.create({
   },
   productName: { fontSize: 14, fontWeight: "700" },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function SubscriptionRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <SubscriptionRoute />
+    </AuthGate>
+  );
+}

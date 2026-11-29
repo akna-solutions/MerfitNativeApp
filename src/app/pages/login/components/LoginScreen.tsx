@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import {
     KeyboardAvoidingView,
@@ -12,6 +12,7 @@ import {
 import { DumbbellSpinner } from "../../../../shared/motion/DumbbellSpinner";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { authReasonMessage, isAuthReason, registerHref, sanitizeReturnTo } from "../../../../shared/auth/access";
 import { useAuth } from "../../../../shared/auth/AuthContext";
 import { GoogleButton } from "../../../../shared/auth/components/GoogleButton";
 import { useGoogleSignIn } from "../../../../shared/auth/useGoogleSignIn";
@@ -29,7 +30,13 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const google = useGoogleSignIn();
+  // Misafir uyelik isteyen bir ozellikten geldiyse: neden giris yapmasi gerektigi gosterilir ve giristen sonra o
+  // ozellige donulur (bkz. shared/auth/access.ts).
+  const params = useLocalSearchParams<{ reason?: string; returnTo?: string }>();
+  const reason = isAuthReason(params.reason) ? params.reason : undefined;
+  const reasonMessage = authReasonMessage(reason);
+  const returnTo = sanitizeReturnTo(params.returnTo);
+  const google = useGoogleSignIn({ returnTo });
 
   // Backend hem e-posta hem kullanici adi ile girisi destekler (bkz.
   // AuthService.FindUserByEmailOrUsernameAsync); bu yuzden burada e-posta formati zorunlu
@@ -50,9 +57,9 @@ export function LoginScreen() {
       // Yalnizca alisveris icin kayit olmus hesap MB Shop'tan baslar.
       const shoppingOnly = result.fitnessProfileCompleted === false;
       if (result.emailConfirmed === false) {
-        goToEmailVerificationAfterAuth(router, { shoppingOnly });
+        goToEmailVerificationAfterAuth(router, { shoppingOnly, returnTo });
       } else {
-        goToDashboardAfterAuth(router, { shoppingOnly });
+        goToDashboardAfterAuth(router, { shoppingOnly, returnTo });
       }
     } catch (error) {
       console.error("Login hatası:", error);
@@ -85,7 +92,10 @@ export function LoginScreen() {
     if (outcome.type === "registrationRequired") {
       // Bu Google hesabiyla kayitli bir hesap yok: onboarding Google bilgileriyle on doldurulmus acilir;
       // son adimda e-posta/sifre yerine yalnizca kullanici adi sorulur.
-      router.push({ pathname: "/pages/onboarding", params: { google: "1" } });
+      router.push({
+        pathname: "/pages/onboarding",
+        params: { google: "1", ...(reason ? { reason } : {}), ...(returnTo ? { returnTo } : {}) },
+      });
     }
   };
 
@@ -98,7 +108,7 @@ export function LoginScreen() {
 
         <View style={styles.header}>
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/pages/welcome"))}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/pages/dashboard"))}
             hitSlop={12}
             accessibilityRole="button"
             accessibilityLabel="Geri"
@@ -118,6 +128,15 @@ export function LoginScreen() {
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             MB FIT yolculuğuna devam etmek için giriş yap.
           </Text>
+          {reasonMessage ? (
+            <View
+              style={[styles.reasonBox, { backgroundColor: colors.cardActive, borderColor: colors.primary }]}
+              testID="login-reason"
+              accessibilityLiveRegion="polite"
+            >
+              <Text style={[styles.reasonText, { color: colors.text }]}>{reasonMessage}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.form}>
             <OnboardingInput
@@ -174,7 +193,8 @@ export function LoginScreen() {
             />
           )}
           <Pressable
-            onPress={() => router.push("/pages/onboarding")}
+            // Login ile kayit arasinda gecis ekran yigmaz; neden ve donus adresi korunur.
+            onPress={() => router.replace(registerHref({ reason, returnTo }))}
             hitSlop={8}
             style={styles.signupRow}
           >
@@ -225,6 +245,14 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   form: { marginTop: 32 },
+  reasonBox: {
+    marginTop: 20,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  reasonText: { fontSize: 13, lineHeight: 19, fontWeight: "600" },
   fieldFont: { fontSize: 16, fontWeight: "600" },
   gap: { height: 12 },
   forgotRow: { alignSelf: "flex-end", marginTop: 14 },

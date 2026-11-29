@@ -249,7 +249,7 @@ describe("E-posta doğrulama", () => {
     fireEvent.press(screen.getByText("Çıkış yap"));
 
     await waitFor(() => expect(mockLogout).toHaveBeenCalled());
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/pages/welcome"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/pages/dashboard"));
   });
 
   it("kod az önce gönderildiyse (429) bekleme süresini gösterir, hata saymaz", async () => {

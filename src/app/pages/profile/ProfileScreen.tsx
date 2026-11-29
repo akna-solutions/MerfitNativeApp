@@ -32,7 +32,7 @@ import { ProfileIdentity } from "./components/ProfileIdentity";
 
 export function ProfileScreen() {
   const router = useRouter();
-  const { logout, status } = useAuth();
+  const { logout } = useAuth();
   const { isPlusUser, openPlusModal } = usePlus();
   const { profile, isLoaded, isLoading, error, reload } = useProfile();
   const { mode, colors } = useTheme();
@@ -77,13 +77,9 @@ export function ProfileScreen() {
     ],
   });
 
-  // Profil yuklenirken oturumun gecersiz oldugu anlasilirsa (401) ProfileContext oturumu kapatir;
-  // diger ekranlardaki gibi kullaniciyi giris ekranina yonlendiririz.
+  // Profil yuklenirken oturumun gecersiz oldugu anlasilirsa (401) ProfileContext oturumu kapatir; ekran
+  // sekme dosyasindaki AuthGate sayesinde kendiliginden giris/kayit secenegine doner (login'e zorlanmaz).
   const isLoggingOutRef = useRef(false);
-  useEffect(() => {
-    if (status === "signedOut" && !isLoggingOutRef.current) router.replace("/pages/login");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
 
   // Tab ekranlari yeniden mount olmadigi icin profil, sekmeye her donuste sunucudan tazelenir.
   useFocusEffect(
@@ -111,7 +107,8 @@ export function ProfileScreen() {
   const handleConfirmLogout = () => {
     setLogoutModalVisible(false);
     isLoggingOutRef.current = true;
-    logout().finally(() => router.replace("/pages/welcome"));
+    // Cikis yapan kullanici misafir olarak uygulamayi kullanmaya devam eder.
+    logout().finally(() => router.navigate("/pages/dashboard" as never));
   };
 
   const handleMembershipRowPress = () => {

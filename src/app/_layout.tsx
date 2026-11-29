@@ -41,9 +41,8 @@ function RootNavigation() {
           animationDuration: reducedMotion ? 150 : 320,
         }}
       >
-        {/* Acilis ekranindan karsilama ekranina sert kayma yerine yumusak bir solma ile gecilir. */}
+        {/* Acilis ekranindan ana sayfaya sert kayma yerine yumusak bir solma ile gecilir. */}
         <Stack.Screen name="index" options={{ animation: "fade" }} />
-        <Stack.Screen name="pages/welcome/index" options={{ animation: "fade", animationDuration: reducedMotion ? 150 : 400 }} />
       </Stack>
       {splashVisible ? <BrandSplash ready={status !== "loading"} onFinish={handleSplashFinish} /> : null}
     </>

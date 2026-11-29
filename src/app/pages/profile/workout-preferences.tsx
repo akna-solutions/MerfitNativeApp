@@ -16,6 +16,7 @@ import {
 import { OnboardingButton } from "../onboarding/components/OnboardingButton";
 import { OnboardingOption } from "../onboarding/components/OnboardingOption";
 import { useTheme } from "../../../shared/theme/ThemeContext";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 const MIN_AVAILABLE_DAYS = 2;
 const EXPERIENCE_OPTIONS: ExperienceLevel[] = [
@@ -35,7 +36,7 @@ const availableOrWholeWeek = (days: Weekday[]) => (days.length > 0 ? days : [...
  * Kullanici kac gun antrenman yapacagini secmez: musait gunlerini, deneyimini, antrenman yerini ve ekipmanli /
  * ekipmansiz oldugunu degistirir. Gun sayisini ve gunleri algoritma bu bilgilere gore belirler.
  */
-export default function WorkoutPreferencesRoute() {
+function WorkoutPreferencesRoute() {
   const router = useRouter();
   const { profile, updateProfile, isLoading } = useProfile();
   const { colors } = useTheme();
@@ -206,3 +207,12 @@ const styles = StyleSheet.create({
   dayLabelActive: { color: "#FFFFFF" },
   hint: { fontSize: 12, marginTop: 10, lineHeight: 17 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function WorkoutPreferencesRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <WorkoutPreferencesRoute />
+    </AuthGate>
+  );
+}

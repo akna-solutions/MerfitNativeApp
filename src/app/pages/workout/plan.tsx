@@ -25,6 +25,7 @@ import { GOAL_LABELS, Goal } from "../../../shared/profile/types";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import { activeWorkoutParams } from "../../../shared/workout/planDays";
 import { rirLabel } from "../../../shared/workout/progression";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 // Backend DayOfWeek.ToString() degerleri, Pazartesi'den baslayacak sekilde.
 const WEEK_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -63,7 +64,7 @@ function formatExercise(exercise: MyPlanExercise): string {
 }
 
 /** Kullanicinin aktif kisisel antrenman programinin haftalik gorunumu (GET /api/my-plan). */
-export default function WorkoutPlanScreen() {
+function WorkoutPlanScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const personalization = usePersonalizationStatus(true);
@@ -387,3 +388,12 @@ const styles = StyleSheet.create({
   restDay: { fontSize: 13, fontWeight: "600" },
   restLabel: { fontSize: 12 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function WorkoutPlanScreenGuarded() {
+  return (
+    <AuthGate reason="workoutPlan" icon="calendar-outline">
+      <WorkoutPlanScreen />
+    </AuthGate>
+  );
+}

@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useRequireAuth } from "../../../../shared/auth/access";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
 import { useReviewList, useReviewSummary } from "../../hooks";
 import { storeRoutes } from "../../navigation";
@@ -17,6 +18,7 @@ const PREVIEW_COUNT = 3;
 export function ProductReviewsSection({ productId }: { productId: string }) {
   const { colors } = useTheme();
   const router = useRouter();
+  const requireAuth = useRequireAuth();
   const { summary, isLoading, error, reload } = useReviewSummary(productId);
   const list = useReviewList(productId, PREVIEW_FILTERS, PREVIEW_COUNT);
   const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
@@ -55,7 +57,12 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
       )}
 
       <Pressable
-        onPress={() => router.push(storeRoutes.writeReview(productId))}
+        // Yorumlari herkes okur; yorum yazmak ve puan vermek uyelik ister.
+        onPress={() =>
+          requireAuth("review", () => router.push(storeRoutes.writeReview(productId)), {
+            returnTo: `/pages/store/write-review/${productId}`,
+          })
+        }
         accessibilityRole="button"
         testID="write-review"
         style={[styles.writeButton, { borderColor: colors.primary }]}

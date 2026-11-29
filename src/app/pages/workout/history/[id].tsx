@@ -16,9 +16,10 @@ import { WorkoutSession, WorkoutSessionExercise } from "../../../../services/api
 import { getWorkoutSession } from "../../../../services/api/workoutSessions";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
 import { formatHistoryDate, formatKg, formatMinutes } from "../../../../shared/workoutHistory/format";
+import { AuthGate } from "../../../../shared/auth/AuthGate";
 
 /** Gecmis bir antrenmanin egzersiz/set bazinda detayi: hangi sette kac kg ile kac tekrar yapildi. */
-export default function WorkoutHistoryDetailScreen() {
+function WorkoutHistoryDetailScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -144,3 +145,12 @@ const styles = StyleSheet.create({
   volume: { fontSize: 12, marginTop: 8 },
   skipped: { fontSize: 12, marginTop: 4 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function WorkoutHistoryDetailScreenGuarded() {
+  return (
+    <AuthGate reason="workoutHistory" icon="time-outline">
+      <WorkoutHistoryDetailScreen />
+    </AuthGate>
+  );
+}

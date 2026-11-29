@@ -1,8 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useRequireAuth } from "../../../../shared/auth/access";
+import { useAuth } from "../../../../shared/auth/AuthContext";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
 import { formatDate } from "../labels";
 import { describeError, useStore } from "../../state/StoreContext";
@@ -50,6 +53,9 @@ function Avatar({ name, uri }: { name: string; uri: string | null }) {
 export function ReviewCard({ review, onOpenPhotos, onReport, onEdit, onDelete, testID }: Props) {
   const { colors } = useTheme();
   const { services } = useStore();
+  const { status } = useAuth();
+  const requireAuth = useRequireAuth();
+  const pathname = usePathname();
   const [vote, setVote] = useState({ helpful: review.helpfulCount, notHelpful: review.notHelpfulCount, mine: review.myVote });
   const [voting, setVoting] = useState(false);
   const [voteError, setVoteError] = useState<string | null>(null);
@@ -61,6 +67,11 @@ export function ReviewCard({ review, onOpenPhotos, onReport, onEdit, onDelete, t
 
   const castVote = async (isHelpful: boolean) => {
     if (voting || review.isMine) return;
+    // Yorum degerlendirmek uyelik ister; misafirde giris ekrani acilir (sunucuya istek gitmez).
+    if (status !== "signedIn") {
+      requireAuth("reviewInteraction", () => undefined, { returnTo: pathname });
+      return;
+    }
     setVoting(true);
     setVoteError(null);
     try {

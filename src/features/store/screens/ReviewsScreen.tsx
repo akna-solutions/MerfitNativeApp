@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { useRequireAuth } from "../../../shared/auth/access";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import { EmptyState } from "../components/EmptyState";
 import { ReviewCard } from "../components/reviews/ReviewCard";
@@ -43,6 +44,7 @@ export function ReviewsScreen() {
   const { productId } = useLocalSearchParams<{ productId: string }>();
   const id = typeof productId === "string" ? productId : undefined;
   const router = useRouter();
+  const requireAuth = useRequireAuth();
   const { colors } = useTheme();
   const [filters, setFilters] = useState<ReviewFilters>({ sort: "newest" });
   const { summary } = useReviewSummary(id);
@@ -91,7 +93,12 @@ export function ReviewsScreen() {
 
   const hasMine = Boolean(summary?.myReviewId);
   const footer = id ? (
-    <Pressable onPress={() => router.push(storeRoutes.writeReview(id))} accessibilityRole="button" testID="reviews-write" style={[styles.cta, { backgroundColor: colors.primary }]}>
+    <Pressable
+      onPress={() =>
+        requireAuth("review", () => router.push(storeRoutes.writeReview(id)), { returnTo: `/pages/store/write-review/${id}` })
+      }
+      accessibilityRole="button"
+      testID="reviews-write" style={[styles.cta, { backgroundColor: colors.primary }]}>
       <Ionicons name={hasMine ? "create-outline" : "star-outline"} size={17} color="#FFFFFF" />
       <Text style={styles.ctaLabel}>{hasMine ? "Yorumunu düzenle" : "Yorum yaz"}</Text>
     </Pressable>

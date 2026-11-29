@@ -5,8 +5,9 @@ import { useProfile } from "../../../shared/profile/ProfileContext";
 import { OnboardingOption } from "../onboarding/components/OnboardingOption";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import type { ThemeTokens } from "../../../shared/theme/tokens";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
-export default function UnitsRoute() {
+function UnitsRoute() {
   const { profile, updateProfile } = useProfile();
   const { colors } = useTheme();
   const isMetric = profile.unitSystem === "metric";
@@ -71,3 +72,12 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 13 },
   rowValue: { fontSize: 13, fontWeight: "700" },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function UnitsRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <UnitsRoute />
+    </AuthGate>
+  );
+}

@@ -16,11 +16,12 @@ import { WorkoutHistoryItem } from "../../../../services/api/types";
 import { getWorkoutHistory } from "../../../../services/api/workoutSessions";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
 import { formatHistoryDate, formatKg, formatMinutes } from "../../../../shared/workoutHistory/format";
+import { AuthGate } from "../../../../shared/auth/AuthGate";
 
 const PAGE_SIZE = 20;
 
 /** Kullanicinin tamamladigi antrenmanlarin listesi (GET /api/workout-sessions). */
-export default function WorkoutHistoryScreen() {
+function WorkoutHistoryScreen() {
   const router = useRouter();
   const { colors } = useTheme();
 
@@ -204,3 +205,12 @@ const styles = StyleSheet.create({
   statsRow: { flexDirection: "row", gap: 16, marginTop: 10 },
   stat: { fontSize: 12, fontWeight: "600" },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function WorkoutHistoryScreenGuarded() {
+  return (
+    <AuthGate reason="workoutHistory" icon="time-outline">
+      <WorkoutHistoryScreen />
+    </AuthGate>
+  );
+}

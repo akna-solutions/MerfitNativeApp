@@ -88,11 +88,14 @@ export function StoreProvider({ children, services = storeServices }: { children
   const sessionRef = useRef(0);
   // Yalnizca en son sepet isteminin yaniti uygulanir (hizli adet degisimlerinde sira karismasin).
   const cartRequestRef = useRef(0);
+  const authStatusRef = useRef(authStatus);
+  authStatusRef.current = authStatus;
 
   const handleError = useCallback(
     (e: unknown, fallback: string) => {
       const info = describeError(e, fallback);
-      if (info.unauthorized) forceSignOut();
+      // Yalnizca uyenin oturumu bittiyse kapatilir; misafir zaten oturumsuzdur (bkz. AuthContext.forceSignOut).
+      if (info.unauthorized && authStatusRef.current === "signedIn") forceSignOut();
       return info;
     },
     [forceSignOut],
@@ -107,7 +110,7 @@ export function StoreProvider({ children, services = storeServices }: { children
     setAddresses([]);
     setOrderCount(0);
     setError(null);
-    if (authStatus !== "signedIn") {
+    if (authStatus === "loading") {
       setStatus("idle");
       return;
     }
@@ -115,6 +118,25 @@ export function StoreProvider({ children, services = storeServices }: { children
     setStatus("loading");
     const controller = new AbortController();
     const { signal } = controller;
+
+    if (authStatus === "signedOut") {
+      // Misafir modu: katalog (kategoriler, kampanyalar) herkese aciktir. Sepet, favori, adres ve siparisler uyeye
+      // ozeldir; misafirde istenmez, bos kalir (ilgili eylemler uyelik ister, bkz. shared/auth/access.ts).
+      Promise.all([services.catalog.getCategories(signal), services.catalog.getCampaigns(signal)])
+        .then(([cats, camps]) => {
+          if (session !== sessionRef.current) return;
+          setCategories(cats);
+          setCampaigns(camps);
+          setStatus("ready");
+        })
+        .catch((e) => {
+          if (session !== sessionRef.current || signal.aborted) return;
+          setError(describeError(e, "MB Shop yüklenemedi. Lütfen tekrar dene.").message);
+          setStatus("error");
+        });
+      return () => controller.abort();
+    }
+
     Promise.all([
       services.catalog.getCategories(signal),
       services.catalog.getCampaigns(signal),
@@ -265,7 +287,7 @@ export function StoreProvider({ children, services = storeServices }: { children
   );
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-  const isLoading = authStatus === "signedIn" && (status === "loading" || status === "idle");
+  const isLoading = authStatus !== "loading" && (status === "loading" || status === "idle");
 
   const value = useMemo<StoreContextValue>(
     () => ({
