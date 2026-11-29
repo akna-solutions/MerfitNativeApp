@@ -19,6 +19,7 @@ import { useProfile } from "../../../shared/profile/ProfileContext";
 import { OnboardingButton } from "../onboarding/components/OnboardingButton";
 import { OnboardingInput } from "../onboarding/components/OnboardingInput";
 import { useTheme } from "../../../shared/theme/ThemeContext";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 type MeasurementKey = BodyMeasurementField;
 
@@ -58,7 +59,7 @@ function describeMeasurement(item: BodyMeasurement): string {
   return parts.join(" · ") || "Ölçüm";
 }
 
-export default function BodyMeasurementsRoute() {
+function BodyMeasurementsRoute() {
   const router = useRouter();
   const { profile, updateProfile, isLoading } = useProfile();
   const { colors } = useTheme();
@@ -268,3 +269,12 @@ const styles = StyleSheet.create({
   historyDate: { fontSize: 11, fontWeight: "600" },
   historyValue: { fontSize: 13, marginTop: 2 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function BodyMeasurementsRouteGuarded() {
+  return (
+    <AuthGate reason="progress" icon="person-outline">
+      <BodyMeasurementsRoute />
+    </AuthGate>
+  );
+}

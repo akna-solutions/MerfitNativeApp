@@ -9,6 +9,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { getCampaign } from "../../../services/api/campaigns";
 import { ApiError } from "../../../services/api/client";
 import { CampaignDetail } from "../../../services/api/types";
+import { AUTH_REASON_MESSAGES, loginHref } from "../../../shared/auth/access";
+import { useAuth } from "../../../shared/auth/AuthContext";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 
 const formatDate = (value: string | null) =>
@@ -19,6 +21,9 @@ export default function CampaignDetailScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
+  // Yayindaki kampanyalar misafire de aciktir; misafir 401 alirsa login'e zorlanmaz.
+  const { status } = useAuth();
+  const isGuest = status === "signedOut";
 
   const [campaign, setCampaign] = useState<CampaignDetail | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -37,7 +42,11 @@ export default function CampaignDetailScreen() {
         .catch((error) => {
           if (signal?.aborted) return;
           if (error instanceof ApiError && error.isUnauthorized) {
-            router.replace("/pages/login");
+            if (isGuest) {
+              setErrorMessage(AUTH_REASON_MESSAGES.campaign);
+              return;
+            }
+            router.replace(loginHref({ reason: "campaign", returnTo: `/pages/campaigns/${id}` }));
             return;
           }
           setErrorMessage(
@@ -49,7 +58,7 @@ export default function CampaignDetailScreen() {
           );
         });
     },
-    [id, router],
+    [id, router, isGuest],
   );
 
   useEffect(() => {

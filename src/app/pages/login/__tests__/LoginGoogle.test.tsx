@@ -17,7 +17,8 @@ const mockRouter = {
 const mockGoogleSignIn = jest.fn();
 const mockRequestGoogleIdToken = jest.fn();
 
-jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
+let mockParams: Record<string, string> = {};
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams }));
 jest.mock("../../../../shared/theme/ThemeContext", () => ({ useTheme: () => mockThemeValue }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: Object.assign(() => null, { glyphMap: {} }) }));
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
@@ -38,13 +39,14 @@ async function pressGoogle() {
 beforeEach(() => {
   jest.clearAllMocks();
   clearPendingGoogleSignup();
+  mockParams = {};
   mockRequestGoogleIdToken.mockResolvedValue("id-token");
 });
 
 describe("Giriş ekranı: Google ile devam et", () => {
   it("hesap varsa oturum açar ve ana sayfaya geçer", async () => {
     mockGoogleSignIn.mockResolvedValue({ registrationRequired: false, auth: { emailConfirmed: true } });
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
 
     await pressGoogle();
 
@@ -54,7 +56,7 @@ describe("Giriş ekranı: Google ile devam et", () => {
 
   it("e-postası doğrulanmamış hesapta kod ekranına geçer", async () => {
     mockGoogleSignIn.mockResolvedValue({ registrationRequired: false, auth: { emailConfirmed: false } });
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
 
     await pressGoogle();
 
@@ -66,7 +68,7 @@ describe("Giriş ekranı: Google ile devam et", () => {
       registrationRequired: true,
       profile: { email: "mert@gmail.com", firstName: "Mert", lastName: "Akpınar" },
     });
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
 
     await pressGoogle();
 
@@ -79,7 +81,7 @@ describe("Giriş ekranı: Google ile devam et", () => {
 
   it("kullanıcı vazgeçerse hiçbir şey yapmaz", async () => {
     mockRequestGoogleIdToken.mockResolvedValue(null);
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
 
     await pressGoogle();
 
@@ -90,7 +92,7 @@ describe("Giriş ekranı: Google ile devam et", () => {
 
   it("sunucu hatasını gösterir", async () => {
     mockGoogleSignIn.mockRejectedValue(new ApiError(409, "Bu e-posta adresiyle kayıtlı bir hesap var. E-posta ve şifrenle giriş yap."));
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
 
     await pressGoogle();
 
@@ -99,11 +101,52 @@ describe("Giriş ekranı: Google ile devam et", () => {
 
   it("Google yapılandırılmamışsa açık bir mesaj gösterir", async () => {
     mockRequestGoogleIdToken.mockRejectedValue(new GoogleSignInError("Google ile giriş şu anda kullanılamıyor."));
-    render(<LoginScreen />);
+    await render(<LoginScreen />);
 
     await pressGoogle();
 
     expect(screen.getByText("Google ile giriş şu anda kullanılamıyor.")).toBeTruthy();
     expect(mockGoogleSignIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("Giriş ekranı: misafirin üyelik isteyen özellikten gelmesi", () => {
+  it("nedenini gösterir ve girişten sonra istenen özelliğe döner (ana sayfaya değil)", async () => {
+    mockParams = { reason: "review", returnTo: "/pages/store/write-review/7" };
+    mockGoogleSignIn.mockResolvedValue({ registrationRequired: false, auth: { emailConfirmed: true } });
+    await render(<LoginScreen />);
+
+    expect(screen.getByTestId("login-reason")).toBeTruthy();
+    expect(screen.getByText("Ürünlere yorum yapabilmek için üye olmalısın.")).toBeTruthy();
+
+    await pressGoogle();
+
+    expect(mockRouter.replace).toHaveBeenCalledWith("/pages/store/write-review/7");
+    expect(mockRouter.dismissAll).not.toHaveBeenCalled();
+  });
+
+  it("Kayıt ol, neden ve dönüş adresini koruyarak kayda geçer", async () => {
+    mockParams = { reason: "order", returnTo: "/pages/store/product/3" };
+    await render(<LoginScreen />);
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Kayıt ol"));
+    });
+
+    expect(mockRouter.replace).toHaveBeenCalledWith({
+      pathname: "/pages/onboarding",
+      params: { reason: "order", returnTo: "/pages/store/product/3" },
+    });
+  });
+
+  it("dış veya giriş ekranlarına giden dönüş adreslerini yok sayar", async () => {
+    mockParams = { reason: "nope", returnTo: "https://evil.example" };
+    mockGoogleSignIn.mockResolvedValue({ registrationRequired: false, auth: { emailConfirmed: true } });
+    await render(<LoginScreen />);
+
+    expect(screen.queryByTestId("login-reason")).toBeNull();
+    await pressGoogle();
+
+    expect(mockRouter.replace).toHaveBeenCalledWith("/pages/dashboard");
   });
 });

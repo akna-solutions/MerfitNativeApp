@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useState } from "react";
 import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
+import { useRequireAuth } from "../../../shared/auth/access";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import { CartButton } from "../components/HeaderButtons";
 import { EmptyState } from "../components/EmptyState";
@@ -51,6 +52,8 @@ export function ProductDetailScreen() {
 
 function ProductDetailContent({ product }: { product: Product }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const requireAuth = useRequireAuth();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const { addToCart } = useCart();
@@ -98,9 +101,16 @@ function ProductDetailContent({ product }: { product: Product }) {
     return true;
   };
 
-  const buyNow = async () => {
-    if (await add()) router.push(storeRoutes.checkout());
-  };
+  // Satin alma uyelik ister: misafirde sepete eklemeden once "sipariş" gerekcesiyle giris ekrani acilir.
+  const buyNow = () =>
+    requireAuth(
+      "order",
+      () =>
+        void add().then((ok) => {
+          if (ok) router.push(storeRoutes.checkout());
+        }),
+      { returnTo: pathname },
+    );
 
   const footer = (
     <View style={styles.footerWrap}>

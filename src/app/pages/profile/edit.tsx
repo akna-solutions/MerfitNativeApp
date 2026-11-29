@@ -9,8 +9,9 @@ import { OnboardingButton } from "../onboarding/components/OnboardingButton";
 import { OnboardingInput } from "../onboarding/components/OnboardingInput";
 import { OnboardingOption } from "../onboarding/components/OnboardingOption";
 import { useTheme } from "../../../shared/theme/ThemeContext";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
-export default function EditProfileRoute() {
+function EditProfileRoute() {
   const router = useRouter();
   const { profile, updateProfile, isLoading } = useProfile();
   const { colors } = useTheme();
@@ -187,3 +188,12 @@ const styles = StyleSheet.create({
   input: { fontSize: 15, fontWeight: "600" },
   genderGap: { marginTop: 2 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function EditProfileRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <EditProfileRoute />
+    </AuthGate>
+  );
+}

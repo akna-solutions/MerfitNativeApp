@@ -1,8 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
 
 import { ActiveWorkout } from "../ActiveWorkout";
+import { AuthGate } from "../../../../shared/auth/AuthGate";
 
-export default function ActiveWorkoutRoute() {
+function ActiveWorkoutRoute() {
   const { id, title, workoutPlanDayId } = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -11,5 +12,14 @@ export default function ActiveWorkoutRoute() {
 
   return (
     <ActiveWorkout workoutId={id} workoutTitle={title} workoutPlanDayId={workoutPlanDayId} />
+  );
+}
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function ActiveWorkoutRouteGuarded() {
+  return (
+    <AuthGate reason="startWorkout" icon="barbell-outline">
+      <ActiveWorkoutRoute />
+    </AuthGate>
   );
 }

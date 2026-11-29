@@ -4,7 +4,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useRequireAuth } from "../../../shared/auth/access";
+import { useAuth } from "../../../shared/auth/AuthContext";
 import { PremiumFeature } from "../../../shared/plus/components/PremiumFeature";
+import { workoutPreviewHref } from "../../../shared/workout/previewRoute";
 import { ApiError } from "../../../services/api/client";
 import { WorkoutListItem } from "../../../services/api/types";
 import { getWorkouts } from "../../../services/api/workouts";
@@ -27,7 +30,7 @@ import {
 } from "./types";
 
 /** Backend'in WorkoutListItem'ini (services/api/types.ts) ekranin bekledigi Workout sekline cevirir. */
-function mapApiWorkout(item: WorkoutListItem): Workout {
+export function mapApiWorkout(item: WorkoutListItem): Workout {
   return {
     id: String(item.id),
     title: item.title,
@@ -46,6 +49,10 @@ export function WorkoutsScreen() {
   const router = useRouter();
   const searchRef = useRef<TextInput>(null);
   const { colors } = useTheme();
+  // Antrenman katalogu misafire aciktir; kisisel oneri, program ve antrenmana baslama uyelik ister.
+  const { status } = useAuth();
+  const isGuest = status === "signedOut";
+  const requireAuth = useRequireAuth();
 
   const [allWorkouts, setAllWorkouts] = useState<Workout[]>([]);
   const [personalized, setPersonalized] = useState<Workout[]>([]);
@@ -63,12 +70,14 @@ export function WorkoutsScreen() {
         // Katalog kucuk oldugu icin (mevcut UI zaten hepsini client-side filtreliyor)
         // tek sayfada mumkun oldugunca genis (max 100) cekiyoruz.
         getWorkouts({ pageSize: 100 }),
-        getWorkouts({ personalized: true, pageSize: 6 }),
+        // Kisisel oneriler profile gore secilir; misafirde istenmez.
+        isGuest ? Promise.resolve(null) : getWorkouts({ personalized: true, pageSize: 6 }),
       ]);
       setAllWorkouts(catalog.items.map(mapApiWorkout));
-      setPersonalized(recommended.items.map(mapApiWorkout));
+      setPersonalized(recommended ? recommended.items.map(mapApiWorkout) : []);
     } catch (error) {
-      if (error instanceof ApiError && error.isUnauthorized) {
+      // Uyenin oturumu bittiyse giris ekranina donulur; misafir login'e zorlanmaz, hata mesaji gosterilir.
+      if (error instanceof ApiError && error.isUnauthorized && !isGuest) {
         router.replace("/pages/login");
         return;
       }
@@ -80,11 +89,13 @@ export function WorkoutsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, isGuest]);
 
   useEffect(() => {
+    // Oturum durumu belli olmadan (acilis) istek atilmaz; giris/cikista liste yeniden yuklenir.
+    if (status === "loading") return;
     loadWorkouts();
-  }, [loadWorkouts]);
+  }, [loadWorkouts, status]);
 
   const featured = useMemo(
     () => allWorkouts.find((workout) => workout.featured) ?? allWorkouts[0],
@@ -135,6 +146,11 @@ export function WorkoutsScreen() {
   const showEmptyState = !loading && !errorMessage && filteredWorkouts.length === 0;
 
   const goToWorkoutDetail = (workout: Workout) => {
+    // Misafir once salt okunur detayi (aciklama, egzersizler, gorseller) gorur; baslamak uyelik ister.
+    if (isGuest) {
+      router.push(workoutPreviewHref(workout.id, workout.title));
+      return;
+    }
     router.push({
       pathname: "/pages/workout/active/[id]",
       params: { id: workout.id, title: workout.title },
@@ -202,7 +218,11 @@ export function WorkoutsScreen() {
             ) : (
               <>
                 <Pressable
-                  onPress={() => router.push("/pages/workout/plan" as never)}
+                  onPress={() =>
+                    requireAuth("workoutPlan", () => router.push("/pages/workout/plan" as never), {
+                      returnTo: "/pages/workout/plan",
+                    })
+                  }
                   style={[styles.planLink, { backgroundColor: colors.card, borderColor: colors.border }]}
                   accessibilityRole="button"
                 >

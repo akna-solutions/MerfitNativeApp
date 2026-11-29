@@ -1,7 +1,8 @@
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert } from "react-native";
 
+import { useRequireAuth } from "../../../../shared/auth/access";
 import { invalidateProductReviews } from "../../hooks";
 import { storeRoutes } from "../../navigation";
 import { describeError, useStore } from "../../state/StoreContext";
@@ -20,7 +21,14 @@ export function useReviewActions(productId: string, onNotice: (message: string, 
   const [reporting, setReporting] = useState<string | null>(null);
 
   const openPhotos = useCallback((images: ReviewImage[], index: number) => setPhotos({ images, index }), []);
-  const report = useCallback((review: Review) => setReporting(review.id), []);
+  const requireAuth = useRequireAuth();
+  const pathname = usePathname();
+  // Yorum bildirmek uyelik ister; misafirde giris ekrani acilir.
+  const report = useCallback(
+    (review: Review) => requireAuth("reviewInteraction", () => setReporting(review.id), { returnTo: pathname }),
+    [requireAuth, pathname],
+  );
+
   const edit = useCallback(() => router.push(storeRoutes.writeReview(productId)), [router, productId]);
   const remove = useCallback(
     (review: Review) => {

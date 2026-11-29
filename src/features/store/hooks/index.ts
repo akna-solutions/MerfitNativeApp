@@ -1,20 +1,49 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { describeError, useStore } from "../state/StoreContext";
+import { usePathname } from "expo-router";
+
+import { AUTH_REASON_MESSAGES, AuthReason, useRequireAuth } from "../../../shared/auth/access";
+import { useAuth } from "../../../shared/auth/AuthContext";
+import { ActionResult, describeError, useStore } from "../state/StoreContext";
 import { CheckoutOptions, Order, OrderListItem, Product, ProductFilters, ProductRecommendations, ProductSummary, Review, ReviewFilters, ReviewSummary } from "../types";
 import { FALLBACK_PRODUCT_ICON } from "../components/categoryIcons";
 
 export { useStore } from "../state/StoreContext";
 
+export const AUTH_REQUIRED_CODE = "AUTH_REQUIRED";
+
+/**
+ * Misafir modu: sepete ekleme, favori gibi uyelik isteyen MB Shop eylemleri misafirde sunucuya gitmez; nedenini
+ * anlatan Login / Register ekrani acilir ve giristen sonra ayni sayfaya donulur. Cagiran ekran sonucu her zamanki gibi
+ * ok=false olarak alir (mesaj: neden giris gerektigi).
+ */
+function useMemberAction() {
+  const { status } = useAuth();
+  const requireAuth = useRequireAuth();
+  const pathname = usePathname();
+  return useCallback(
+    <T,>(reason: AuthReason, action: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> => {
+      if (status === "signedIn") return action();
+      requireAuth(reason, () => undefined, { returnTo: pathname });
+      return Promise.resolve({ ok: false, message: AUTH_REASON_MESSAGES[reason], code: AUTH_REQUIRED_CODE });
+    },
+    [status, requireAuth, pathname],
+  );
+}
+
 export function useCart() {
   const { cart, addToCart, setCartQuantity, removeFromCart, refreshCart } = useStore();
-  return { cart, items: cart.items, totals: cart.totals, addToCart, setQuantity: setCartQuantity, remove: removeFromCart, refresh: refreshCart };
+  const memberAction = useMemberAction();
+  const guardedAdd = useCallback<typeof addToCart>((input) => memberAction("cart", () => addToCart(input)), [memberAction, addToCart]);
+  return { cart, items: cart.items, totals: cart.totals, addToCart: guardedAdd, setQuantity: setCartQuantity, remove: removeFromCart, refresh: refreshCart };
 }
 
 export function useFavorites() {
   const { favoriteIds, toggleFavorite } = useStore();
+  const memberAction = useMemberAction();
   const isFavorite = useCallback((id: string) => favoriteIds.includes(id), [favoriteIds]);
-  return { favoriteIds, isFavorite, toggle: toggleFavorite };
+  const toggle = useCallback<typeof toggleFavorite>((id) => memberAction("favorites", () => toggleFavorite(id)), [memberAction, toggleFavorite]);
+  return { favoriteIds, isFavorite, toggle };
 }
 
 export function useAddresses() {
@@ -229,8 +258,14 @@ export function useReviewSummary(productId: string | undefined) {
 /** Kullanicinin bu urundeki yorumu (yoksa null). */
 export function useMyReview(productId: string | undefined) {
   const { services } = useStore();
+  const { status } = useAuth();
   const version = useReviewsVersion(productId);
-  const result = useServerData<Review | null>(productId ? (signal) => services.reviews.getMine(productId, signal) : null, [services, productId, version]);
+  // Misafirin kendi yorumu olamaz; uyeye ozel uc istenmez.
+  const enabled = Boolean(productId) && status === "signedIn";
+  const result = useServerData<Review | null>(
+    enabled && productId ? (signal) => services.reviews.getMine(productId, signal) : null,
+    [services, productId, version, enabled],
+  );
   return { review: result.data, isLoading: result.isLoading, error: result.error, reload: result.reload };
 }
 

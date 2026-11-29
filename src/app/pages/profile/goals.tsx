@@ -7,6 +7,7 @@ import { useProfile } from "../../../shared/profile/ProfileContext";
 import { Goal, GOAL_LABELS, normalizeGoal, PRIMARY_GOALS } from "../../../shared/profile/types";
 import { useTheme } from "../../../shared/theme/ThemeContext";
 import { OnboardingOption } from "../onboarding/components/OnboardingOption";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 const GOAL_SUBTITLES: Partial<Record<Goal, string>> = {
   BUILD_MUSCLE: "Kas kütleni artırmaya odaklan",
@@ -14,7 +15,7 @@ const GOAL_SUBTITLES: Partial<Record<Goal, string>> = {
   LOSE_WEIGHT: "Kasını koruyarak yağ oranını azalt",
 };
 
-export default function GoalsRoute() {
+function GoalsRoute() {
   const { profile, changeGoal } = useProfile();
   const { colors } = useTheme();
   const [savingGoal, setSavingGoal] = useState<Goal | null>(null);
@@ -72,3 +73,12 @@ export default function GoalsRoute() {
 const styles = StyleSheet.create({
   error: { fontSize: 13, marginTop: 8 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function GoalsRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <GoalsRoute />
+    </AuthGate>
+  );
+}

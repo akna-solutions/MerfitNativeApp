@@ -1,6 +1,6 @@
 /**
  * Merkezi semantic theme token'lari. Mevcut Merfit tasarim dili (mavi/siyah/beyaz/koyu gri)
- * buradan turetilir; MB Fit ve MB Shop ayni mavi primary rengi kullanir; onceki hardcoded degerler (bkz. app/pages/welcome/theme.ts,
+ * buradan turetilir; MB Fit ve MB Shop ayni mavi primary rengi kullanir; onceki hardcoded degerler (bkz. app/pages/onboarding/theme.ts,
  * app/pages/onboarding/theme.ts) `dark` paletine birebir tasindi ki gorunumde bir sapma olmasin.
  */
 export type ResolvedScheme = "light" | "dark";

@@ -31,8 +31,10 @@ export function googleErrorMessage(error: unknown): string {
  * - Hesap yoksa Google kimligi bellekte saklanir ve sonuc cagirana doner; cagiran onboarding'e gecer veya
  *   onboarding zaten doluysa kaydi tamamlar.
  */
-export function useGoogleSignIn() {
+export function useGoogleSignIn(options: { returnTo?: string | null } = {}) {
   const router = useRouter();
+  // Misafir uyelik isteyen bir ozellikten geldiyse giristen sonra oraya donulur (bkz. shared/auth/access.ts).
+  const returnTo = options.returnTo ?? null;
   const { googleSignIn } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -50,9 +52,9 @@ export function useGoogleSignIn() {
       if (result.auth) {
         const shoppingOnly = result.auth.fitnessProfileCompleted === false;
         if (result.auth.emailConfirmed === false) {
-          goToEmailVerificationAfterAuth(router, { shoppingOnly });
+          goToEmailVerificationAfterAuth(router, { shoppingOnly, returnTo });
         } else {
-          goToDashboardAfterAuth(router, { shoppingOnly });
+          goToDashboardAfterAuth(router, { shoppingOnly, returnTo });
         }
         return { type: "signedIn" };
       }
@@ -67,7 +69,7 @@ export function useGoogleSignIn() {
     } finally {
       setIsLoading(false);
     }
-  }, [googleSignIn, router]);
+  }, [googleSignIn, router, returnTo]);
 
   return { start, isLoading, errorMessage, setErrorMessage };
 }

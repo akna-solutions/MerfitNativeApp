@@ -2,8 +2,9 @@ import { ProfileDetailShell } from "../../../shared/profile/components/ProfileDe
 import { SettingsSection } from "../../../shared/profile/components/SettingsSection";
 import { SettingsToggle } from "../../../shared/profile/components/SettingsToggle";
 import { useProfile } from "../../../shared/profile/ProfileContext";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
-export default function PrivacyRoute() {
+function PrivacyRoute() {
   const { profile, updateProfile } = useProfile();
 
   const setPrivacy = (patch: Partial<typeof profile.privacy>) => {
@@ -38,5 +39,14 @@ export default function PrivacyRoute() {
         />
       </SettingsSection>
     </ProfileDetailShell>
+  );
+}
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function PrivacyRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <PrivacyRoute />
+    </AuthGate>
   );
 }

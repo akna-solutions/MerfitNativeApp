@@ -23,7 +23,7 @@ const CODE_STATES: InitialCodeState[] = ["sent", "failed", "notSent"];
 export default function VerifyEmailRoute() {
   const router = useRouter();
   const { logout } = useAuth();
-  const params = useLocalSearchParams<{ code?: string; from?: string; name?: string; shop?: string }>();
+  const params = useLocalSearchParams<{ code?: string; from?: string; name?: string; shop?: string; returnTo?: string }>();
   const initialState = CODE_STATES.includes(params.code as InitialCodeState) ? (params.code as InitialCodeState) : "notSent";
   const fromRegistration = params.from === "register";
   const { isSignedIn, email, emailConfirmed, markEmailConfirmed } = useEmailVerificationState();
@@ -33,7 +33,8 @@ export default function VerifyEmailRoute() {
   const { profile } = useProfile();
   // Yalnizca alisveris icin kayit olmus hesap MB Shop'tan baslar (kayit/giris yaniti veya yuklenen profil).
   const shoppingOnly = params.shop === "1" || profile.fitnessProfileCompleted === false;
-  const continueToApp = () => goToDashboardAfterAuth(router, { shoppingOnly });
+  // Misafir uyelik isteyen bir ozellikten geldiyse dogrulamadan sonra oraya doner.
+  const continueToApp = () => goToDashboardAfterAuth(router, { shoppingOnly, returnTo: params.returnTo, stackCleared: true });
   const goToLogin = () => {
     if (router.canDismiss()) router.dismissAll();
     router.replace("/pages/login");
@@ -45,7 +46,8 @@ export default function VerifyEmailRoute() {
     } finally {
       setIsSigningOut(false);
       if (router.canDismiss()) router.dismissAll();
-      router.replace("/pages/welcome");
+      // Cikis yapan kullanici misafir olarak uygulamada kalir.
+      router.replace("/pages/dashboard");
     }
   };
 

@@ -19,6 +19,7 @@ jest.mock("expo-router", () => {
   return {
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockParams,
+    usePathname: () => "/pages/store",
     useFocusEffect: (cb: () => void | (() => void)) => React.useEffect(cb, [cb]),
   };
 });
@@ -310,5 +311,69 @@ describe("validateReview", () => {
       comment: "Yorum en fazla 2000 karakter olabilir.",
     });
     expect(validateReview({ rating: 3, title: "", comment: "Gayet güzel ürün." })).toEqual({});
+  });
+});
+
+describe("Misafir modu (giris yapmamis kullanici)", () => {
+  beforeEach(() => {
+    mockAuth.status = "signedOut";
+  });
+  afterEach(() => {
+    mockAuth.status = "signedIn";
+  });
+
+  it("urun detayini, fiyatini ve yayindaki yorumlari okur; kendi yorumu istenmez", async () => {
+    mockParams = { id: "101" };
+    const fake = createFakeStore({ reviews: reviewsFor101() });
+    const getMine = jest.spyOn(fake.services.reviews, "getMine");
+    await renderWithStore(<ProductDetailScreen />, fake);
+    expect(await screen.findByTestId("product-detail")).toBeTruthy();
+    expect(screen.getByTestId("detail-total")).toBeTruthy();
+    expect(await screen.findByTestId("review-summary")).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId("review-comment").length).toBeGreaterThan(0));
+    expect(getMine).not.toHaveBeenCalled();
+  });
+
+  it("yorum yazmaya calisinca giris ekrani nedeniyle acilir, yorum ekranina gidilmez", async () => {
+    mockParams = { id: "102" };
+    await renderWithStore(<ProductDetailScreen />, createFakeStore());
+    await fireEvent.press(await screen.findByTestId("write-review"));
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: "/pages/login",
+      params: { reason: "review", returnTo: "/pages/store/write-review/102" },
+    });
+    expect(mockRouter.push).not.toHaveBeenCalledWith("/pages/store/write-review/102");
+  });
+
+  it("faydali oyu sunucuya gitmez, giris ister", async () => {
+    mockParams = { id: "101" };
+    const fake = createFakeStore({ reviews: reviewsFor101() });
+    const vote = jest.spyOn(fake.services.reviews, "vote");
+    await renderWithStore(<ProductDetailScreen />, fake);
+    await screen.findByTestId("review-1");
+    await act(async () => {
+      fireEvent.press(screen.getAllByTestId("vote-helpful")[0]);
+    });
+    expect(vote).not.toHaveBeenCalled();
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      expect.objectContaining({ pathname: "/pages/login", params: expect.objectContaining({ reason: "reviewInteraction" }) }),
+    );
+  });
+
+  it("sepete ekleme ve hemen al sunucuya gitmez; siparis gerekcesiyle giris ekrani acilir", async () => {
+    mockParams = { id: "102" };
+    const fake = createFakeStore();
+    const add = jest.spyOn(fake.services.cart, "add");
+    await renderWithStore(<ProductDetailScreen />, fake);
+    await act(async () => {
+      fireEvent.press(await screen.findByTestId("buy-now"));
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/pages/login", params: { reason: "order", returnTo: "/pages/store" } });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("add-to-cart"));
+    });
+    expect(add).not.toHaveBeenCalled();
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/pages/login", params: { reason: "cart", returnTo: "/pages/store" } });
+    expect(screen.getByText("Ürünleri sepete eklemek için hesabına giriş yapmalısın.")).toBeTruthy();
   });
 });

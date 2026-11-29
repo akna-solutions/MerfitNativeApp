@@ -9,9 +9,10 @@ import { AchievementsResponse } from "../../../services/api/types";
 import { BadgeGrid } from "../../../shared/achievements/BadgeGrid";
 import { ProfileDetailShell } from "../../../shared/profile/components/ProfileDetailShell";
 import { useTheme } from "../../../shared/theme/ThemeContext";
+import { AuthGate } from "../../../shared/auth/AuthGate";
 
 /** Profilim > Rozetlerim: kazanilan ve kazanilabilecek tum rozetler (kazanilanlar once). */
-export default function BadgesRoute() {
+function BadgesRoute() {
   const { colors } = useTheme();
   const [data, setData] = useState<AchievementsResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -80,3 +81,12 @@ const styles = StyleSheet.create({
   retry: { fontSize: 14, fontWeight: "700" },
   gridGap: { marginTop: 12 },
 });
+
+/** Uyelere ozel ekran: misafirde nedenini anlatan giris/kayit secenegi gosterilir (bkz. shared/auth/access.ts). */
+export default function BadgesRouteGuarded() {
+  return (
+    <AuthGate reason="profile" icon="person-outline">
+      <BadgesRoute />
+    </AuthGate>
+  );
+}

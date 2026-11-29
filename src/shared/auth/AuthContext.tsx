@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -21,10 +22,21 @@ import { deactivateStoredPushToken } from "../notifications/pushRegistration";
 import { signOutFromGoogle } from "./googleSignIn";
 import { clearPendingGoogleSignup } from "./pendingGoogleSignup";
 
-type AuthStatus = "loading" | "signedIn" | "signedOut";
+/**
+ * Uygulamanin merkezi oturum durumu:
+ * - "loading": saklanan token kontrol ediliyor (acilis ekrani bu sirada acik kalir, ekran gecisi olmaz).
+ * - "signedIn": uye (authenticated); tum ozellikler acik.
+ * - "signedOut": misafir (guest); uygulama yine kullanilir, yalnizca uyelik isteyen ozellikler giris ister
+ *   (bkz. shared/auth/access.ts - useRequireAuth, AuthGate).
+ */
+export type AuthStatus = "loading" | "signedIn" | "signedOut";
 
 type AuthContextValue = {
   status: AuthStatus;
+  /** status === "signedIn" */
+  isAuthenticated: boolean;
+  /** status === "signedOut": giris yapmamis misafir kullanici. */
+  isGuest: boolean;
   userName: string | null;
   /** Backend AuthResponse.Username - "@" ONEKI ICERMEZ (bkz. services/api/types.ts). */
   username: string | null;
@@ -61,8 +73,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
  * Oturum durumunu uygulama kokunde (bkz. _layout.tsx) tutar; boylece Dashboard/Workouts
- * gibi ekranlar aninda "hangi kullanici giris yapmis" bilgisine erisebilir ve token
- * gecersiz oldugunda tum uygulama tek noktadan login ekranina donebilir.
+ * gibi ekranlar aninda "hangi kullanici giris yapmis" bilgisine erisebilir. Token yoksa veya
+ * gecersizse uygulama misafir moduna gecer; kullanici login ekranina zorlanmaz.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
@@ -138,7 +150,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     bumpSession();
   }, [bumpSession]);
 
+  const statusRef = useRef(status);
+  statusRef.current = status;
+
   const forceSignOut = useCallback(() => {
+    // Misafir zaten oturumsuzdur: herkese acik bir istek 401 donse bile oturum surumu artirilmaz; aksi halde
+    // sessionVersion'i dinleyen provider'lar (bkz. StoreContext) yeniden yukleyip donguye girebilirdi.
+    if (statusRef.current === "signedOut") return;
     setUserName(null);
     setUsername(null);
     setEmail(null);
@@ -149,7 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      status, userName, username, email, emailConfirmed, markEmailConfirmed,
+      status, isAuthenticated: status === "signedIn", isGuest: status === "signedOut", userName, username, email, emailConfirmed, markEmailConfirmed,
       login, register, googleSignIn, googleRegister, logout, forceSignOut, sessionVersion,
     }),
     [status, userName, username, email, emailConfirmed, markEmailConfirmed, login, register, googleSignIn, googleRegister, logout, forceSignOut, sessionVersion],

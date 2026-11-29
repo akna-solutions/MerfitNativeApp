@@ -23,6 +23,7 @@ import {
 } from "../../../shared/bodyComposition/bodyFat";
 import { LowBodyFatWarningModal } from "../../../shared/bodyComposition/LowBodyFatWarningModal";
 import { refreshGoogleIdToken } from "../../../shared/auth/googleSignIn";
+import { isAuthReason, loginHref, sanitizeReturnTo } from "../../../shared/auth/access";
 import { goToDashboardAfterAuth, goToEmailVerificationAfterAuth } from "../../../shared/auth/navigation";
 import {
   clearPendingGoogleSignup,
@@ -232,13 +233,16 @@ function registrationErrorMessage(error: unknown): string {
 
 export function OnboardingContainer() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ google?: string; mode?: string }>();
+  const params = useLocalSearchParams<{ google?: string; mode?: string; reason?: string; returnTo?: string }>();
+  // Misafir uyelik isteyen bir ozellikten kayda geldiyse kayit/dogrulama sonrasi oraya donulur (bkz. access.ts).
+  const returnTo = sanitizeReturnTo(params.returnTo);
+  const reason = isAuthReason(params.reason) ? params.reason : undefined;
   const { register, googleRegister } = useAuth();
   const { profile, completeFitnessProfile, reload: reloadProfile } = useProfile();
   const { colors } = useTheme();
   // mode=fitness: yalnizca alisveris icin kayit olmus kullanici MB Fit'i actiginda fitness adimlarini tamamlar.
   const completingProfile = params.mode === "fitness";
-  const google = useGoogleSignIn();
+  const google = useGoogleSignIn({ returnTo });
   // Giris ekraninda "Google ile devam et" denenip hesap bulunamadiysa onboarding Google moduyla acilir
   // (google=1): ad/soyad on doldurulur, son adimda e-posta/sifre yerine yalnizca kullanici adi sorulur.
   const [googleSignup, setGoogleSignup] = useState<PendingGoogleSignup | null>(() =>
@@ -341,6 +345,7 @@ export function OnboardingContainer() {
         fromRegistration: true,
         name: `${data.name} ${data.lastName}`.trim(),
         shoppingOnly: submitData.purpose === "shopping",
+        returnTo,
       });
     } catch (error) {
       if (isLowBodyFatConfirmationError(error)) {
@@ -374,12 +379,13 @@ export function OnboardingContainer() {
           fromRegistration: true,
           name,
           shoppingOnly: submitData.purpose === "shopping",
+          returnTo,
         });
       } else if (result.isNewUser) {
         setCompletedName(name);
       } else {
         // Bu Google hesabi bu arada baska bir yoldan kaydolmus: dogrudan uygulamaya gecilir.
-        goToDashboardAfterAuth(router, { shoppingOnly: result.fitnessProfileCompleted === false });
+        goToDashboardAfterAuth(router, { shoppingOnly: result.fitnessProfileCompleted === false, returnTo });
       }
     } catch (error) {
       if (isLowBodyFatConfirmationError(error)) {
@@ -475,7 +481,7 @@ export function OnboardingContainer() {
       <SuccessScreen
         name={completedName}
         variant={shoppingOnly ? "shopping" : "fitness"}
-        onStart={completingProfile ? leaveProfileCompletion : () => goToDashboardAfterAuth(router, { shoppingOnly })}
+        onStart={completingProfile ? leaveProfileCompletion : () => goToDashboardAfterAuth(router, { shoppingOnly, returnTo })}
       />
     );
   }
@@ -784,7 +790,8 @@ export function OnboardingContainer() {
               googleLoading={google.isLoading}
               googleEmail={googleSignup?.profile.email || null}
               onUseOtherMethod={handleUseOtherMethod}
-              onLoginPress={() => router.push("/pages/login")}
+              // Kayit ile giris arasinda gecis ekran yigmaz; neden ve donus adresi korunur.
+              onLoginPress={() => router.replace(loginHref({ reason, returnTo }))}
               errorMessage={submitError ?? google.errorMessage}
             />
           </OnboardingScreen>
