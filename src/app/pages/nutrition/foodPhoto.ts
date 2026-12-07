@@ -3,7 +3,14 @@ import * as ImagePicker from "expo-image-picker";
 
 import { ApiError, NetworkError } from "../../../services/api/client";
 import { FoodPhotoUpload } from "../../../services/api/foodAnalysis";
-import { FoodAnalysisItem, FoodAnalysisNutrients } from "../../../services/api/types";
+import {
+  ApiMealType,
+  FoodAnalysisConfidenceLevel,
+  FoodAnalysisItem,
+  FoodAnalysisNutrients,
+  FoodAnalysisNutritionSource,
+  UpdateFoodAnalysisItemsRequest,
+} from "../../../services/api/types";
 
 /** Yuklemeden once fotografin uzun kenari bu boyuta indirilir; yemek tanima icin yeterli, yukleme kucuk kalir. */
 export const MAX_PHOTO_DIMENSION = 1280;
@@ -72,16 +79,18 @@ export function nutrientsFor(per100g: FoodAnalysisNutrients, grams: number): Foo
   };
 }
 
-/** Secili yemeklerin kullanicinin girdigi gramajlara gore toplami. */
+/**
+ * Kalemlerin kullanicinin girdigi gramajlara gore toplami. Besin degeri olmayan (eslesmeyen) ya da gramaji gecersiz
+ * kalemler toplama katilmaz; degerler sunucunun verdigi 100 g degerlerinden hesaplanir, uydurulmaz.
+ */
 export function computeTotals(
   items: FoodAnalysisItem[],
   grams: Record<number, number | null>,
-  selected: Record<number, boolean>,
 ): FoodAnalysisNutrients & { grams: number } {
   const totals = { grams: 0, calories: 0, protein: 0, carbs: 0, fat: 0 };
   for (const item of items) {
     const value = grams[item.itemId];
-    if (!selected[item.itemId] || value == null) continue;
+    if (value == null || !item.per100g) continue;
     const n = nutrientsFor(item.per100g, value);
     totals.grams += value;
     totals.calories += n.calories;
@@ -90,6 +99,81 @@ export function computeTotals(
     totals.fat += n.fat;
   }
   return totals;
+}
+
+/** Kullaniciya sunulan pisirme yontemleri (sunucu degerleri). */
+export const PREPARATION_OPTIONS: { value: string; label: string }[] = [
+  { value: "raw", label: "Çiğ" },
+  { value: "boiled", label: "Haşlama" },
+  { value: "grilled", label: "Izgara" },
+  { value: "fried", label: "Kızartma" },
+  { value: "baked", label: "Fırın" },
+  { value: "roasted", label: "Kavurma" },
+  { value: "steamed", label: "Buğulama" },
+  { value: "sauteed", label: "Sote" },
+  { value: "stewed", label: "Sulu yemek" },
+];
+
+export function preparationLabel(value: string | null | undefined): string | null {
+  return PREPARATION_OPTIONS.find((o) => o.value === value)?.label ?? null;
+}
+
+export const NUTRITION_SOURCE_LABELS: Record<FoodAnalysisNutritionSource, string> = {
+  catalog: "MBFit besin kataloğu",
+  usda: "USDA FoodData Central",
+  open_food_facts: "Open Food Facts",
+  none: "Besin değeri bulunamadı",
+};
+
+/** Yuzde gosterilmez: nitel guven duzeyi. */
+export const CONFIDENCE_LABELS: Record<FoodAnalysisConfidenceLevel, string> = {
+  high: "Tanıma güveni yüksek",
+  medium: "Tanıma güveni orta",
+  low: "Tanıma güveni düşük",
+};
+
+export const MEAL_TYPE_OPTIONS: { value: ApiMealType; label: string }[] = [
+  { value: "Breakfast", label: "Kahvaltı" },
+  { value: "Lunch", label: "Öğle yemeği" },
+  { value: "Dinner", label: "Akşam yemeği" },
+  { value: "Snack", label: "Ara öğün" },
+];
+
+export type ItemEdit = {
+  itemId?: number;
+  name?: string;
+  englishName?: string | null;
+  preparationMethod?: string | null;
+  foodId?: number | null;
+};
+
+/**
+ * PUT govdesini olusturur: mevcut kalemler (silinenler haric) guncel gramajlariyla, istege bagli tek bir degisiklik
+ * ve yeni kalemlerle birlikte gonderilir. Gecersiz gramajda sunucunun son bildigi gramaj kullanilir.
+ */
+export function buildUpdateRequest(
+  items: FoodAnalysisItem[],
+  grams: Record<number, number | null>,
+  options: { removeItemId?: number; edit?: ItemEdit; add?: { name: string; grams: number; englishName?: string | null } } = {},
+): UpdateFoodAnalysisItemsRequest {
+  const list: UpdateFoodAnalysisItemsRequest["items"] = items
+    .filter((i) => i.itemId !== options.removeItemId)
+    .map((i) => {
+      const edit = options.edit && options.edit.itemId === i.itemId ? options.edit : undefined;
+      return {
+        itemId: i.itemId,
+        name: edit?.name ?? i.foodName,
+        // Ad degisirse eski Ingilizce ad tasinmaz; sunucu yeni adla arar.
+        englishName: edit?.englishName !== undefined ? edit.englishName : edit?.name != null ? null : i.englishName ?? null,
+        preparationMethod: edit?.preparationMethod ?? i.preparationMethod,
+        grams: grams[i.itemId] ?? i.grams,
+        foodId: edit?.foodId ?? null,
+      };
+    });
+  if (options.add) {
+    list.push({ name: options.add.name, englishName: options.add.englishName ?? null, grams: options.add.grams });
+  }
+  return { items: list };
 }
 
 /** Analiz hatasini kullaniciya gosterilecek Turkce mesaja cevirir. Sunucunun mesajlari zaten Turkcedir. */

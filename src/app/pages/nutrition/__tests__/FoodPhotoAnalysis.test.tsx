@@ -7,13 +7,14 @@ import {
   analyzeFoodPhoto,
   confirmFoodAnalysis,
   getFoodAnalysisStatus,
+  updateFoodAnalysisItems,
 } from "../../../../services/api/foodAnalysis";
 import { FoodAnalysisResult } from "../../../../services/api/types";
 import { mockThemeValue } from "../../../../test/mockTheme";
 import { searchFoods } from "../../../../services/api/foods";
 import { AddMealModal } from "../components/AddMealModal";
 import { FoodPhotoAnalysis } from "../components/FoodPhotoAnalysis";
-import { computeTotals, MAX_PHOTO_DIMENSION, parseGrams, pickFoodPhoto, prepareFoodPhoto } from "../foodPhoto";
+import { buildUpdateRequest, computeTotals, MAX_PHOTO_DIMENSION, parseGrams, pickFoodPhoto, prepareFoodPhoto } from "../foodPhoto";
 
 jest.mock("../../../../shared/theme/ThemeContext", () => ({ useTheme: () => mockThemeValue }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -54,87 +55,147 @@ jest.mock("../../../../services/api/foodAnalysis", () => ({
   getFoodAnalysisStatus: jest.fn(),
   analyzeFoodPhoto: jest.fn(),
   confirmFoodAnalysis: jest.fn(),
+  updateFoodAnalysisItems: jest.fn(),
 }));
 
 const picker = ImagePicker as jest.Mocked<typeof ImagePicker>;
 const statusMock = getFoodAnalysisStatus as jest.MockedFunction<typeof getFoodAnalysisStatus>;
 const analyzeMock = analyzeFoodPhoto as jest.MockedFunction<typeof analyzeFoodPhoto>;
 const confirmMock = confirmFoodAnalysis as jest.MockedFunction<typeof confirmFoodAnalysis>;
+const updateMock = updateFoodAnalysisItems as jest.MockedFunction<typeof updateFoodAnalysisItems>;
+const searchMock = searchFoods as jest.MockedFunction<typeof searchFoods>;
 
 const granted = { granted: true, canAskAgain: true, status: "granted", expires: "never" } as never;
 const deniedForever = { granted: false, canAskAgain: false, status: "denied", expires: "never" } as never;
 
+const baseItem = {
+  englishName: null,
+  cookingState: "cooked",
+  isEstimate: true,
+  possibleIngredients: [],
+  mayContainHiddenFat: false,
+  needsFoodSelection: false,
+  isUserAdded: false,
+  uncertainty: null,
+};
+
 const analysis: FoodAnalysisResult = {
   analysisId: 28,
+  status: "analyzed",
   foodName: "Pilav ve tavuk",
   items: [
     {
+      ...baseItem,
       itemId: 1,
       foodName: "Pirinç Pilavı",
+      englishName: "rice pilaf",
+      preparationMethod: "boiled",
       estimatedGrams: 200,
       minGrams: 150,
       maxGrams: 250,
+      grams: 200,
       calories: 260,
       protein: 5.4,
       carbs: 56,
       fat: 0.6,
       per100g: { calories: 130, protein: 2.7, carbs: 28, fat: 0.3 },
       confidence: 0.9,
+      confidenceLevel: "high",
       portionUncertainty: "low",
       needsPortionConfirmation: false,
-      isEstimate: true,
       nutritionSource: "catalog",
       matchedFoodName: "Pirinç Pilavı",
       matchedFoodId: 9,
     },
     {
+      ...baseItem,
       itemId: 2,
       foodName: "Tavuk sote",
+      englishName: "chicken saute",
+      preparationMethod: "sauteed",
       estimatedGrams: 150,
       minGrams: 90,
       maxGrams: 220,
+      grams: 150,
       calories: 240,
       protein: 30,
       carbs: 6,
       fat: 10.5,
       per100g: { calories: 160, protein: 20, carbs: 4, fat: 7 },
-      confidence: 0.6,
+      confidence: 0.5,
+      confidenceLevel: "low",
       portionUncertainty: "high",
       needsPortionConfirmation: true,
-      isEstimate: true,
-      nutritionSource: "ai_estimate",
-      note: "Sostaki yağ miktarı görünmüyor.",
+      mayContainHiddenFat: true,
+      nutritionSource: "usda",
+      matchedFoodName: "Chicken, sauteed",
+      uncertainty: "Sostaki yağ miktarı görünmüyor.",
     },
   ],
-  totals: { estimatedGrams: 350, calories: 500, protein: 35.4, carbs: 62, fat: 11.1 },
-  confidence: 0.75,
+  totals: { grams: 350, calories: 500, protein: 35.4, carbs: 62, fat: 11.1 },
+  confidence: 0.7,
+  confidenceLevel: "medium",
   isEstimate: true,
   needsPortionConfirmation: true,
+  needsFoodSelection: false,
+  imageQuality: "good",
+  clarificationQuestion: null,
   warnings: ["Tavuk sote porsiyonu belirsiz."],
   unidentifiedItems: ["kasedeki sos"],
   remainingAnalyses: 11,
+  reused: false,
   confirmBefore: "2026-10-15T08:00:00Z",
+  createdAt: "2026-10-14T08:00:00Z",
+};
+
+/** Eslesmeyen (besin degeri olmayan) kalem: kayit engellenir, katalogdan secim istenir. */
+const unmatchedItem: FoodAnalysisResult["items"][number] = {
+  ...baseItem,
+  itemId: 3,
+  foodName: "Ev yapımı sos",
+  preparationMethod: "unknown",
+  cookingState: "unknown",
+  estimatedGrams: 30,
+  minGrams: 15,
+  maxGrams: 50,
+  grams: 30,
+  calories: null,
+  protein: null,
+  carbs: null,
+  fat: null,
+  per100g: null,
+  confidence: 0.6,
+  confidenceLevel: "medium",
+  portionUncertainty: "medium",
+  needsPortionConfirmation: false,
+  nutritionSource: "none",
+  needsFoodSelection: true,
 };
 
 async function renderScreen(onLogged = jest.fn()) {
   // Durum (kalan hak) istegi acilista cozulur; act icinde beklenir.
-  render(<FoodPhotoAnalysis mealType="Lunch" date="2026-10-14" onLogged={onLogged} onBack={jest.fn()} />);
+  await render(<FoodPhotoAnalysis mealType="Lunch" date="2026-10-14" onLogged={onLogged} onBack={jest.fn()} />);
   await act(async () => {});
   return onLogged;
 }
 
 async function openCamera() {
-  await act(async () => {
-    fireEvent.press(screen.getByTestId("food-photo-camera"));
-  });
+  await fireEvent.press(screen.getByTestId("food-photo-camera"));
 }
 
-/** "Fotoğraf çek" -> pencere icindeki kamera -> deklansor. */
+/** "Fotoğraf çek" -> pencere icindeki kamera -> deklansor -> onizleme -> "Analiz et". */
 async function pickFromCamera() {
   await openCamera();
-  await act(async () => {
-    fireEvent.press(screen.getByTestId("food-camera-shutter"));
-  });
+  await fireEvent.press(screen.getByTestId("food-camera-shutter"));
+  await fireEvent.press(screen.getByTestId("food-photo-analyze"));
+}
+
+async function renderResult(result: FoodAnalysisResult = analysis, onLogged = jest.fn()) {
+  analyzeMock.mockResolvedValue(result);
+  await renderScreen(onLogged);
+  await pickFromCamera();
+  await screen.findByTestId(`food-photo-item-${result.items[0].itemId}`);
+  return onLogged;
 }
 
 beforeEach(() => {
@@ -183,10 +244,28 @@ describe("foodPhoto yardimcilari", () => {
     expect(parseGrams("3001")).toBeNull();
     expect(parseGrams("abc")).toBeNull();
 
-    const totals = computeTotals(analysis.items, { 1: 100, 2: 50 }, { 1: true, 2: true });
+    const totals = computeTotals(analysis.items, { 1: 100, 2: 50 });
     expect(totals.calories).toBeCloseTo(130 + 80);
     expect(totals.protein).toBeCloseTo(2.7 + 10);
-    expect(computeTotals(analysis.items, { 1: 100, 2: 50 }, { 1: true, 2: false }).calories).toBeCloseTo(130);
+    // Gecersiz gramaj ve besin degeri olmayan kalem toplama katilmaz; deger uydurulmaz.
+    expect(computeTotals(analysis.items, { 1: 100, 2: null }).calories).toBeCloseTo(130);
+    const withUnmatched = computeTotals([...analysis.items, unmatchedItem], { 1: 100, 2: 50, 3: 30 });
+    expect(withUnmatched.calories).toBeCloseTo(210);
+    expect(withUnmatched.grams).toBe(150);
+  });
+
+  it("duzenleme govdesini guncel gramajlarla kurar; besin degeri gondermez", () => {
+    const body = buildUpdateRequest(analysis.items, { 1: 180, 2: null }, { edit: { itemId: 2, name: "Tavuk haşlama" } });
+    expect(body.items).toEqual([
+      { itemId: 1, name: "Pirinç Pilavı", englishName: "rice pilaf", preparationMethod: "boiled", grams: 180, foodId: null },
+      // Ad degisince eski Ingilizce ad tasinmaz; gecersiz gramajda sunucunun bildigi gramaj kullanilir.
+      { itemId: 2, name: "Tavuk haşlama", englishName: null, preparationMethod: "sauteed", grams: 150, foodId: null },
+    ]);
+    expect(JSON.stringify(body)).not.toMatch(/calories|protein/);
+
+    const removed = buildUpdateRequest(analysis.items, { 1: 200, 2: 150 }, { removeItemId: 1, add: { name: "Ayran", grams: 200 } });
+    expect(removed.items.map((i) => i.itemId)).toEqual([2, undefined]);
+    expect(removed.items[1]).toEqual({ name: "Ayran", englishName: null, grams: 200 });
   });
 });
 
@@ -209,7 +288,7 @@ describe("FoodPhotoAnalysis", () => {
     await openCamera();
 
     expect(await screen.findByText("Fotoğraf çekmek için kamera izni gerekiyor.")).toBeTruthy();
-    fireEvent.press(screen.getByText("Ayarları aç"));
+    await fireEvent.press(screen.getByText("Ayarları aç"));
     expect(openSettings).toHaveBeenCalled();
     expect(analyzeMock).not.toHaveBeenCalled();
   });
@@ -218,9 +297,7 @@ describe("FoodPhotoAnalysis", () => {
     picker.requestMediaLibraryPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: true, status: "denied", expires: "never" } as never);
     await renderScreen();
 
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("food-photo-library"));
-    });
+    await fireEvent.press(screen.getByTestId("food-photo-library"));
 
     expect(await screen.findByText("Galeriden fotoğraf seçmek için fotoğraflara erişim izni gerekiyor.")).toBeTruthy();
     expect(screen.queryByText("Ayarları aç")).toBeNull();
@@ -234,7 +311,7 @@ describe("FoodPhotoAnalysis", () => {
     expect(screen.getByTestId("food-camera-shutter")).toBeTruthy();
     expect(picker.launchCameraAsync).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByText("Vazgeç"));
+    await fireEvent.press(screen.getByText("Vazgeç"));
 
     expect(screen.getByTestId("food-photo-camera")).toBeTruthy();
     expect(mockCamera.takePictureAsync).not.toHaveBeenCalled();
@@ -245,12 +322,25 @@ describe("FoodPhotoAnalysis", () => {
     analyzeMock.mockResolvedValue(analysis);
     await renderScreen();
 
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("food-photo-library"));
-    });
+    await fireEvent.press(screen.getByTestId("food-photo-library"));
+
+    // Once onizleme: kullanici "Analiz et"e basmadan yukleme yapilmaz.
+    expect(screen.getByTestId("food-photo-preview")).toBeTruthy();
+    expect(analyzeMock).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("food-photo-analyze"));
 
     expect(mockContext.resize).toHaveBeenCalledWith({ height: MAX_PHOTO_DIMENSION });
     expect(analyzeMock).toHaveBeenCalledWith({ uri: "file:///small.jpg", mimeType: "image/jpeg", fileName: "meal.jpg" }, expect.anything());
+  });
+
+  it("onizlemede Yeniden çek kamerayi tekrar acar ve ilk fotografi yuklemez", async () => {
+    await renderScreen();
+    await openCamera();
+    await fireEvent.press(screen.getByTestId("food-camera-shutter"));
+
+    await fireEvent.press(screen.getByTestId("food-photo-retake"));
+    expect(screen.getByTestId("food-camera-shutter")).toBeTruthy();
+    expect(analyzeMock).not.toHaveBeenCalled();
   });
 
   it("kucultulmus JPEG'i yukler, yuklenirken bekleme gosterir ve sonuclari tek tek listeler", async () => {
@@ -258,7 +348,10 @@ describe("FoodPhotoAnalysis", () => {
     analyzeMock.mockReturnValue(new Promise((r) => (resolve = r)));
     await renderScreen();
 
-    await pickFromCamera();
+    await openCamera();
+    await fireEvent.press(screen.getByTestId("food-camera-shutter"));
+    // Analiz bitmeden beklenmez: istek askidayken bekleme ekrani gorunmeli.
+    void fireEvent.press(screen.getByTestId("food-photo-analyze"));
 
     expect(await screen.findByTestId("food-photo-analyzing")).toBeTruthy();
     expect(mockCamera.takePictureAsync).toHaveBeenCalledTimes(1);
@@ -283,16 +376,141 @@ describe("FoodPhotoAnalysis", () => {
     await pickFromCamera();
     await screen.findByTestId("food-photo-item-1");
 
-    fireEvent.changeText(screen.getByTestId("food-photo-grams-1"), "300");
+    await fireEvent.changeText(screen.getByTestId("food-photo-grams-1"), "300");
 
     expect(screen.getByTestId("food-photo-kcal-1").props.children).toBe("390 kcal");
     expect(screen.getByText("630 kcal")).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId("food-photo-include-2"));
-    expect(screen.getByText("Öğüne kaydet · 390 kcal")).toBeTruthy();
+    expect(screen.getByText("Öğüne kaydet · 630 kcal")).toBeTruthy();
+    // Gramaj degisikligi yerelde hesaplanir; sunucuya duzenleme istegi gitmez.
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
-  it("porsiyon uyarisi gostermez, gecersiz gramajla kaydetmez, duzeltilince kaydeder", async () => {
+  it("degerlerin tahmini oldugunu, kaynagi ve nitel guveni gosterir; yuzde gostermez", async () => {
+    await renderResult();
+
+    expect(screen.getByTestId("food-photo-source-1").props.children).toEqual(["MBFit besin kataloğu", " · Pirinç Pilavı"]);
+    expect(screen.getByTestId("food-photo-source-2").props.children).toEqual(["USDA FoodData Central", " · Chicken, sauteed"]);
+    expect(screen.getByText("Toplam (tahmini) · 350 g")).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+    // Dusuk guvende gramaj kontrolu istenir (kaydi engellemez); gorunmeyen yag uyarilir.
+    expect(screen.getByTestId("food-photo-check-2")).toBeTruthy();
+    expect(screen.queryByTestId("food-photo-check-1")).toBeNull();
+    expect(screen.getByText(/Görünmeyen yağ, sos ya da tereyağı kesin olarak bilinemez/)).toBeTruthy();
+    expect(screen.getByText("Sostaki yağ miktarı görünmüyor.")).toBeTruthy();
+    expect(screen.getByTestId("food-photo-save").props.accessibilityState).toEqual({ disabled: false });
+  });
+
+  it("bulanik fotograf ve belirsiz icerikte uyarir ve soru sorar", async () => {
+    await renderResult({ ...analysis, imageQuality: "blurry", clarificationQuestion: "Çorba mercimek mi, ezogelin mi?" });
+
+    expect(screen.getByText(/Fotoğraf net değil/)).toBeTruthy();
+    expect(screen.getByTestId("food-photo-question")).toBeTruthy();
+    expect(screen.getByText("Çorba mercimek mi, ezogelin mi?")).toBeTruthy();
+  });
+
+  it("yemek adini duzenleyince sunucuda yeniden hesaplatir", async () => {
+    const renamed = {
+      ...analysis,
+      items: [analysis.items[0], { ...analysis.items[1], foodName: "Tavuk haşlama", preparationMethod: "boiled", per100g: { calories: 150, protein: 28, carbs: 0, fat: 3.5 } }],
+    };
+    updateMock.mockResolvedValue(renamed);
+    await renderResult();
+
+    await fireEvent.press(screen.getByTestId("food-photo-rename-2"));
+    await fireEvent.changeText(screen.getByTestId("food-photo-name-input-2"), "Tavuk haşlama");
+    await fireEvent.press(screen.getByTestId("food-photo-name-save-2"));
+
+    expect(updateMock).toHaveBeenCalledWith(28, {
+      items: [
+        expect.objectContaining({ itemId: 1, name: "Pirinç Pilavı", grams: 200 }),
+        expect.objectContaining({ itemId: 2, name: "Tavuk haşlama", englishName: null, grams: 150 }),
+      ],
+    });
+    expect(screen.getByText("Tavuk haşlama")).toBeTruthy();
+    expect(screen.getByTestId("food-photo-kcal-2").props.children).toBe("225 kcal");
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
+
+  it("pisirme yontemi secilince sunucuya gonderir", async () => {
+    updateMock.mockResolvedValue(analysis);
+    await renderResult();
+
+    await fireEvent.press(screen.getByTestId("food-photo-prep-2-grilled"));
+
+    expect(updateMock.mock.calls[0][1].items[1]).toEqual(expect.objectContaining({ itemId: 2, preparationMethod: "grilled" }));
+  });
+
+  it("kalem silinir ve yeni yiyecek eklenir", async () => {
+    updateMock.mockResolvedValueOnce({ ...analysis, items: [analysis.items[0]] });
+    const added = { ...analysis.items[0], itemId: 3, foodName: "Ayran", grams: 200, isUserAdded: true, per100g: { calories: 36, protein: 1.7, carbs: 2.6, fat: 2 } };
+    updateMock.mockResolvedValueOnce({ ...analysis, items: [analysis.items[0], added] });
+    await renderResult();
+
+    await fireEvent.press(screen.getByTestId("food-photo-remove-2"));
+    expect(updateMock.mock.calls[0][1].items.map((i) => i.itemId)).toEqual([1]);
+    expect(screen.queryByTestId("food-photo-item-2")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("food-photo-add"));
+    await fireEvent.changeText(screen.getByTestId("food-photo-add-name"), "Ayran");
+    await fireEvent.changeText(screen.getByTestId("food-photo-add-grams"), "200");
+    await fireEvent.press(screen.getByTestId("food-photo-add-submit"));
+
+    expect(updateMock.mock.calls[1][1].items[1]).toEqual({ name: "Ayran", englishName: null, grams: 200 });
+    expect(screen.getByTestId("food-photo-kcal-3").props.children).toBe("72 kcal");
+    expect(screen.queryByTestId("food-photo-add-form")).toBeNull();
+  });
+
+  it("besin degeri bulunamayan kalemde deger uydurmaz, kaydi engeller ve katalogdan secim ister", async () => {
+    const selected = { ...unmatchedItem, nutritionSource: "catalog" as const, needsFoodSelection: false, matchedFoodName: "Domates sosu", matchedFoodId: 44, per100g: { calories: 30, protein: 1.5, carbs: 5, fat: 0.2 } };
+    updateMock.mockResolvedValue({ ...analysis, items: [analysis.items[0], selected] });
+    searchMock.mockResolvedValue({ items: [{ id: 44, name: "Domates sosu", brand: null, servingSize: 100, servingUnit: "g", calories: 30, protein: 1.5, carbs: 5, fat: 0.2, imageUrl: null }], totalCount: 1, page: 1, pageSize: 8 } as never);
+    await renderResult({ ...analysis, needsFoodSelection: true, items: [analysis.items[0], unmatchedItem] });
+
+    expect(screen.getByTestId("food-photo-kcal-3").props.children).toBe("-");
+    expect(screen.getByTestId("food-photo-missing")).toBeTruthy();
+    expect(screen.getByTestId("food-photo-save").props.accessibilityState).toEqual({ disabled: true });
+
+    await fireEvent.press(screen.getByTestId("food-photo-select-3"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 350));
+    });
+    await fireEvent.press(await screen.findByTestId("food-photo-search-44"));
+
+    expect(updateMock.mock.calls[0][1].items[1]).toEqual(expect.objectContaining({ itemId: 3, foodId: 44 }));
+    expect(screen.getByTestId("food-photo-kcal-3").props.children).toBe("9 kcal");
+    expect(screen.queryByTestId("food-photo-missing")).toBeNull();
+    expect(screen.getByTestId("food-photo-save").props.accessibilityState).toEqual({ disabled: false });
+  });
+
+  it("duzenleme hatasini gosterir, onaylanmis analiz yeniden kaydedilemez", async () => {
+    updateMock.mockRejectedValue(new ApiError(409, "Bu analiz zaten öğüne kaydedildi."));
+    await renderResult();
+
+    await fireEvent.press(screen.getByTestId("food-photo-remove-2"));
+    expect(screen.getByText("Bu analiz zaten öğüne kaydedildi.")).toBeTruthy();
+    expect(screen.getByTestId("food-photo-item-2")).toBeTruthy();
+  });
+
+  it("daha once kaydedilmis ya da tekrar kullanilan analizi belirtir", async () => {
+    await renderResult({ ...analysis, status: "confirmed", reused: true });
+
+    expect(screen.getByTestId("food-photo-reused")).toBeTruthy();
+    expect(screen.getByTestId("food-photo-confirmed")).toBeTruthy();
+    expect(screen.getByTestId("food-photo-save").props.accessibilityState).toEqual({ disabled: true });
+  });
+
+  it("ogun turu degistirilerek kaydedilir", async () => {
+    confirmMock.mockResolvedValue({ analysisId: 28, alreadyLogged: false, entries: [] });
+    await renderResult();
+
+    await fireEvent.press(screen.getByTestId("food-photo-meal-Snack"));
+    await fireEvent.press(screen.getByTestId("food-photo-save"));
+
+    expect(confirmMock).toHaveBeenCalledWith(28, expect.objectContaining({ mealType: "Snack" }));
+  });
+
+  it("porsiyon onayi zorunlu degil; gecersiz gramajla kaydetmez, duzeltilince kaydeder", async () => {
     analyzeMock.mockResolvedValue(analysis);
     confirmMock.mockResolvedValue({
       analysisId: 28,
@@ -306,20 +524,16 @@ describe("FoodPhotoAnalysis", () => {
     await pickFromCamera();
     await screen.findByTestId("food-photo-item-1");
 
-    // Belirsiz porsiyon icin uyari ya da zorunlu onay yok; yalnizca gecersiz gramaj kaydi engeller.
-    expect(screen.queryByText(/porsiyon/i)).toBeNull();
-    expect(screen.queryByText("Sostaki yağ miktarı görünmüyor.")).toBeNull();
-    expect(screen.queryByText("Tavuk sote porsiyonu belirsiz.")).toBeNull();
+    // Belirsiz porsiyon icin zorunlu onay yok (yalnizca uyari); gecersiz gramaj kaydi engeller.
+    expect(screen.getByTestId("food-photo-save").props.accessibilityState).toEqual({ disabled: false });
 
-    fireEvent.changeText(screen.getByTestId("food-photo-grams-1"), "0");
-    fireEvent.press(screen.getByTestId("food-photo-save"));
+    await fireEvent.changeText(screen.getByTestId("food-photo-grams-1"), "0");
+    await fireEvent.press(screen.getByTestId("food-photo-save"));
     expect(confirmMock).not.toHaveBeenCalled();
 
-    fireEvent.changeText(screen.getByTestId("food-photo-grams-1"), "180");
-    fireEvent.changeText(screen.getByTestId("food-photo-grams-2"), "120");
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("food-photo-save"));
-    });
+    await fireEvent.changeText(screen.getByTestId("food-photo-grams-1"), "180");
+    await fireEvent.changeText(screen.getByTestId("food-photo-grams-2"), "120");
+    await fireEvent.press(screen.getByTestId("food-photo-save"));
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(confirmMock).toHaveBeenCalledWith(28, {
@@ -340,9 +554,7 @@ describe("FoodPhotoAnalysis", () => {
     await pickFromCamera();
     await screen.findByTestId("food-photo-item-1");
 
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("food-photo-save"));
-    });
+    await fireEvent.press(screen.getByTestId("food-photo-save"));
 
     expect(screen.getByText("Bu analizin kaydetme süresi doldu. Lütfen yeni bir fotoğraf çek.")).toBeTruthy();
     expect(onLogged).not.toHaveBeenCalled();
@@ -357,9 +569,7 @@ describe("FoodPhotoAnalysis", () => {
     expect(await screen.findByText("Fotoğraf analizi şu anda yapılamıyor. Lütfen biraz sonra tekrar dene.")).toBeTruthy();
     expect(onLogged).not.toHaveBeenCalled();
 
-    await act(async () => {
-      fireEvent.press(screen.getByText("Tekrar dene"));
-    });
+    await fireEvent.press(screen.getByText("Tekrar dene"));
 
     expect(analyzeMock).toHaveBeenCalledTimes(2);
     expect(analyzeMock.mock.calls[1][0]).toEqual(analyzeMock.mock.calls[0][0]);
@@ -374,7 +584,7 @@ describe("FoodPhotoAnalysis", () => {
 
     expect(await screen.findByText("Fotoğrafta yemek bulunamadı.")).toBeTruthy();
     expect(screen.queryByText("Tekrar dene")).toBeNull();
-    fireEvent.press(screen.getByText("Başka fotoğraf seç"));
+    await fireEvent.press(screen.getByText("Başka fotoğraf seç"));
     expect(screen.getByTestId("food-photo-camera")).toBeTruthy();
   });
 
@@ -402,18 +612,16 @@ describe("AddMealModal fotograf adimi", () => {
     analyzeMock.mockResolvedValue({ ...analysis, items: [analysis.items[0]] });
     confirmMock.mockResolvedValue({ analysisId: 28, alreadyLogged: false, entries: [{ id: 91, type: "Akşam Yemeği", name: "Pirinç Pilavı", calories: 260 }] });
     const onLogged = jest.fn();
-    render(
+    await render(
       <AddMealModal visible mealType="Akşam Yemeği" selectedDate={new Date(2026, 9, 13)} onLogged={onLogged} onClose={jest.fn()} />,
     );
     await act(async () => {});
 
-    fireEvent.press(screen.getByTestId("add-meal-photo"));
+    await fireEvent.press(screen.getByTestId("add-meal-photo"));
     await act(async () => {});
     await pickFromCamera();
     await screen.findByTestId("food-photo-item-1");
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("food-photo-save"));
-    });
+    await fireEvent.press(screen.getByTestId("food-photo-save"));
 
     expect(confirmMock).toHaveBeenCalledWith(28, expect.objectContaining({ mealType: "Dinner", date: "2026-10-13" }));
     expect(onLogged).toHaveBeenCalledWith([{ id: "91", type: "Akşam Yemeği", name: "Pirinç Pilavı", calories: 260 }]);
