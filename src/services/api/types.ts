@@ -1151,7 +1151,9 @@ export type FinishMiniGameRequest = {
 };
 
 // ---- Fotograftan kalori analizi (POST /api/food-analysis/analyze) ----
-// Tum degerler tahminidir; sonuc otomatik kaydedilmez, kullanici onaylayinca /confirm cagrilir.
+// Yapay zeka yalnizca yemegi, gramaji ve pisirme yontemini tahmin eder; besin degerleri sunucuda tek bir veri
+// kaynagindan (MBFit katalogu, USDA FoodData Central ya da Open Food Facts) hesaplanir. Sonuc otomatik
+// kaydedilmez, kullanici onaylayinca /confirm cagrilir.
 export type FoodAnalysisNutrients = {
   calories: number;
   protein: number;
@@ -1159,40 +1161,97 @@ export type FoodAnalysisNutrients = {
   fat: number;
 };
 
-export type FoodAnalysisItem = FoodAnalysisNutrients & {
-  /** Analiz icindeki sira (1'den baslar); onayda yemegi tanimlar. */
+export type FoodAnalysisConfidenceLevel = "high" | "medium" | "low";
+export type FoodAnalysisNutritionSource = "catalog" | "usda" | "open_food_facts" | "none";
+export type FoodPreparationMethod =
+  | "raw" | "boiled" | "grilled" | "fried" | "baked" | "roasted" | "steamed" | "sauteed" | "stewed" | "mixed" | "none" | "unknown";
+
+export type FoodAnalysisItem = {
+  /** Analiz icindeki kalici sira (1'den baslar); duzenleme ve onayda yemegi tanimlar. */
   itemId: number;
   foodName: string;
+  englishName?: string | null;
+  preparationMethod: FoodPreparationMethod | string;
+  /** Gramaj ve besin degerleri bu hale aittir (cig/pismis karistirilmaz). */
+  cookingState: "raw" | "cooked" | "unknown" | string;
   estimatedGrams: number;
   minGrams: number;
   maxGrams: number;
-  /** 100 g icin degerler; porsiyon degisince toplam bunlarla hesaplanir. */
-  per100g: FoodAnalysisNutrients;
-  /** Tanima guveni (0-1). */
+  /** Kullanicinin guncel gramaji (ilk analizde tahmini gramaj). */
+  grams: number;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  /** 100 g icin degerler; gramaj degisince toplam bunlarla hesaplanir. Eslesme yoksa null. */
+  per100g: FoodAnalysisNutrients | null;
+  /** Tanima guveni (0-1). Kullaniciya yuzde olarak gosterilmez; confidenceLevel kullanilir. */
   confidence: number;
+  confidenceLevel: FoodAnalysisConfidenceLevel;
   portionUncertainty: "low" | "medium" | "high";
   needsPortionConfirmation: boolean;
   isEstimate: boolean;
-  /** "catalog": dogrulanmis besin katalogu, "ai_estimate": model tahmini. */
-  nutritionSource: "catalog" | "ai_estimate";
+  uncertainty?: string | null;
+  possibleIngredients: string[];
+  mayContainHiddenFat: boolean;
+  nutritionSource: FoodAnalysisNutritionSource;
   matchedFoodName?: string | null;
   matchedFoodId?: number | null;
+  /** Besin degeri bulunamadi: kullanici katalogdan secmeli ya da kalemi silmeli. */
+  needsFoodSelection: boolean;
+  isUserAdded: boolean;
   note?: string | null;
 };
 
 export type FoodAnalysisResult = {
   analysisId: number;
+  /** "analyzed": onay bekliyor, "confirmed": gunluge eklendi. */
+  status: "analyzed" | "confirmed";
   foodName: string;
   items: FoodAnalysisItem[];
-  totals: FoodAnalysisNutrients & { estimatedGrams: number };
+  totals: FoodAnalysisNutrients & { grams: number };
   confidence: number;
+  confidenceLevel: FoodAnalysisConfidenceLevel;
   isEstimate: boolean;
   needsPortionConfirmation: boolean;
+  needsFoodSelection: boolean;
+  /** good | blurry | dark | partial | unknown */
+  imageQuality: string;
+  clarificationQuestion?: string | null;
   warnings: string[];
   unidentifiedItems: string[];
   remainingAnalyses: number;
+  /** true: ayni fotograf daha once analiz edilmisti; hak dusmedi. */
+  reused: boolean;
   /** Bu analizin kaydedilebilecegi son an (UTC, ISO). */
   confirmBefore: string;
+  createdAt: string;
+};
+
+/** PUT /api/food-analysis/{id}/items: duzenlenmis kalem listesinin tamami. Besin degerleri gonderilmez. */
+export type UpdateFoodAnalysisItemsRequest = {
+  items: {
+    itemId?: number;
+    name: string;
+    englishName?: string | null;
+    preparationMethod?: string | null;
+    grams: number;
+    /** Besin aramasindan secilen besin. */
+    foodId?: number | null;
+  }[];
+};
+
+/** GET /api/food-analysis/history satiri. */
+export type FoodAnalysisHistoryItem = {
+  analysisId: number;
+  status: "analyzed" | "confirmed";
+  foodName: string;
+  itemCount: number;
+  calories: number;
+  mealType: ApiMealType | null;
+  date: string | null;
+  canConfirm: boolean;
+  createdAt: string;
 };
 
 /** GET /api/food-analysis/status - analiz oncesi bilgi; kotadan dusmez. */

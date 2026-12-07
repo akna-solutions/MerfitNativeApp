@@ -2,7 +2,15 @@ import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
 import { apiRequest } from "./client";
-import { ConfirmFoodAnalysisRequest, ConfirmFoodAnalysisResponse, FoodAnalysisResult, FoodAnalysisStatus } from "./types";
+import {
+  ConfirmFoodAnalysisRequest,
+  ConfirmFoodAnalysisResponse,
+  FoodAnalysisHistoryItem,
+  FoodAnalysisResult,
+  FoodAnalysisStatus,
+  PagedResult,
+  UpdateFoodAnalysisItemsRequest,
+} from "./types";
 
 /**
  * Analiz yavas bir yapay zeka cagrisidir; sunucu kendi zaman asimini uygular (sira bekleme + saglayici).
@@ -40,6 +48,34 @@ export async function analyzeFoodPhoto(photo: FoodPhotoUpload, signal?: AbortSig
     signal,
     timeoutMs: FOOD_ANALYSIS_TIMEOUT_MS,
   });
+}
+
+/** GET /api/food-analysis/{id} - kullanicinin kendi analizi (onay bekleyen ya da kaydedilmis). */
+export async function getFoodAnalysis(analysisId: number, signal?: AbortSignal): Promise<FoodAnalysisResult> {
+  return apiRequest<FoodAnalysisResult>(`/api/food-analysis/${analysisId}`, { signal });
+}
+
+/**
+ * PUT /api/food-analysis/{id}/items - kalemleri gunceller (ad, pisirme yontemi, gramaj, ekleme/silme, katalogdan secim).
+ * Degisen kalemlerin besin degerleri sunucuda yeniden bulunur; yapay zeka cagrilmaz ve gunluge kayit yapilmaz.
+ */
+export async function updateFoodAnalysisItems(
+  analysisId: number,
+  request: UpdateFoodAnalysisItemsRequest,
+  signal?: AbortSignal,
+): Promise<FoodAnalysisResult> {
+  return apiRequest<FoodAnalysisResult>(`/api/food-analysis/${analysisId}/items`, {
+    method: "PUT",
+    body: request,
+    signal,
+    // Yeni ad dis besin veri tabanlarinda aranabilir; genel 15 sn yetmeyebilir.
+    timeoutMs: 30_000,
+  });
+}
+
+/** GET /api/food-analysis/history - son fotograf analizleri. */
+export async function getFoodAnalysisHistory(page = 1, pageSize = 20): Promise<PagedResult<FoodAnalysisHistoryItem>> {
+  return apiRequest<PagedResult<FoodAnalysisHistoryItem>>("/api/food-analysis/history", { query: { page, pageSize } });
 }
 
 /** POST /api/food-analysis/{id}/confirm - kullanicinin onayladigi porsiyonlari gunluge ekler. */
