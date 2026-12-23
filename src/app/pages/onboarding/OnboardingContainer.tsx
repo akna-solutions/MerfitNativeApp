@@ -22,6 +22,7 @@ import {
   validateMeasurement,
 } from "../../../shared/bodyComposition/bodyFat";
 import { LowBodyFatWarningModal } from "../../../shared/bodyComposition/LowBodyFatWarningModal";
+import { APPLE_TOKEN_MAX_AGE_MS, requestAppleCredential } from "../../../shared/auth/appleSignIn";
 import { refreshGoogleIdToken } from "../../../shared/auth/googleSignIn";
 import { isAuthReason, loginHref, sanitizeReturnTo } from "../../../shared/auth/access";
 import { goToDashboardAfterAuth, goToEmailVerificationAfterAuth } from "../../../shared/auth/navigation";
@@ -30,6 +31,7 @@ import {
   getPendingGoogleSignup,
   PendingGoogleSignup,
 } from "../../../shared/auth/pendingGoogleSignup";
+import { appleErrorMessage, useAppleSignIn } from "../../../shared/auth/useAppleSignIn";
 import { googleErrorMessage, useGoogleSignIn } from "../../../shared/auth/useGoogleSignIn";
 import { useUsernameAvailability } from "../../../shared/auth/useUsernameAvailability";
 import { useProfile } from "../../../shared/profile/ProfileContext";
@@ -237,12 +239,13 @@ export function OnboardingContainer() {
   // Misafir uyelik isteyen bir ozellikten kayda geldiyse kayit/dogrulama sonrasi oraya donulur (bkz. access.ts).
   const returnTo = sanitizeReturnTo(params.returnTo);
   const reason = isAuthReason(params.reason) ? params.reason : undefined;
-  const { register, googleRegister } = useAuth();
+  const { register, googleRegister, appleRegister } = useAuth();
   const { profile, completeFitnessProfile, reload: reloadProfile } = useProfile();
   const { colors } = useTheme();
   // mode=fitness: yalnizca alisveris icin kayit olmus kullanici MB Fit'i actiginda fitness adimlarini tamamlar.
   const completingProfile = params.mode === "fitness";
   const google = useGoogleSignIn({ returnTo });
+  const apple = useAppleSignIn({ returnTo });
   // Giris ekraninda "Google ile devam et" denenip hesap bulunamadiysa onboarding Google moduyla acilir
   // (google=1): ad/soyad on doldurulur, son adimda e-posta/sifre yerine yalnizca kullanici adi sorulur.
   const [googleSignup, setGoogleSignup] = useState<PendingGoogleSignup | null>(() =>
@@ -360,17 +363,36 @@ export function OnboardingContainer() {
     }
   };
 
+  /** Apple identity token'i ~10 dk gecerli: onboarding uzun surduyse Apple giris sayfasi tekrar acilir. */
+  const freshAppleToken = async (signup: PendingGoogleSignup): Promise<string | null> => {
+    if (signup.issuedAt && Date.now() - signup.issuedAt < APPLE_TOKEN_MAX_AGE_MS) {
+      return signup.idToken;
+    }
+    const credential = await requestAppleCredential();
+    if (!credential) return null;
+    setGoogleSignup({ ...signup, idToken: credential.identityToken, issuedAt: credential.issuedAt });
+    return credential.identityToken;
+  };
+
   const handleCreateGoogleAccount = async (signup: PendingGoogleSignup, submitData: OnboardingData) => {
+    const isApple = signup.provider === "apple";
     setSubmitError(null);
     setIsSubmitting(true);
     try {
-      // ID token ~1 saat gecerli; onboarding uzun surduyse sessizce yenisi alinir.
-      const idToken = (await refreshGoogleIdToken()) ?? signup.idToken;
-      const request: GoogleRegisterRequest = {
-        ...toAccountFields(submitData),
-        idToken,
-      };
-      const result = await googleRegister(request);
+      let result;
+      if (isApple) {
+        const identityToken = await freshAppleToken(signup);
+        if (!identityToken) return; // Kullanici Apple sayfasindan vazgecti.
+        result = await appleRegister({ ...toAccountFields(submitData), identityToken });
+      } else {
+        // ID token ~1 saat gecerli; onboarding uzun surduyse sessizce yenisi alinir.
+        const idToken = (await refreshGoogleIdToken()) ?? signup.idToken;
+        const request: GoogleRegisterRequest = {
+          ...toAccountFields(submitData),
+          idToken,
+        };
+        result = await googleRegister(request);
+      }
       const name = `${data.name} ${data.lastName}`.trim();
       if (result.emailConfirmed === false) {
         // Google e-postayi dogrulanmis saymadiysa (nadir) e-posta/sifre kaydindaki gibi kod istenir.
@@ -392,14 +414,18 @@ export function OnboardingContainer() {
         setLowBodyFatPrompt({ origin: "server", message: (error as ApiError).message });
         return;
       }
-      console.error("Google ile kayıt hatası:", error);
+      console.error(isApple ? "Apple ile kayıt hatası:" : "Google ile kayıt hatası:", error);
       if (isApiError(error) && error.status === 401) {
-        // Google kimligi dogrulanamadi (suresi dolmus olabilir): Google butonu tekrar gorunsun.
+        // Kimlik dogrulanamadi (suresi dolmus olabilir): saglayici butonlari tekrar gorunsun.
         clearPendingGoogleSignup();
         setGoogleSignup(null);
-        setSubmitError("Google oturumunun süresi doldu. \"Google ile devam et\"e tekrar dokun.");
+        setSubmitError(isApple
+          ? "Apple oturumunun süresi doldu. \"Apple ile devam et\"e tekrar dokun."
+          : "Google oturumunun süresi doldu. \"Google ile devam et\"e tekrar dokun.");
+      } else if (isApiError(error) || error instanceof NetworkError) {
+        setSubmitError(registrationErrorMessage(error));
       } else {
-        setSubmitError(isApiError(error) || error instanceof NetworkError ? registrationErrorMessage(error) : googleErrorMessage(error));
+        setSubmitError(isApple ? appleErrorMessage(error) : googleErrorMessage(error));
       }
     } finally {
       setIsSubmitting(false);
@@ -412,6 +438,14 @@ export function OnboardingContainer() {
     if (outcome.type === "registrationRequired") {
       // Hesap yok: bu adim Google moduna gecer, kullanici adini secip "Hesap olustur"a dokunur.
       setGoogleSignup({ idToken: outcome.idToken, profile: outcome.profile });
+    }
+  };
+
+  const handleApplePress = async () => {
+    setSubmitError(null);
+    const outcome = await apple.start();
+    if (outcome.type === "registrationRequired") {
+      setGoogleSignup({ provider: "apple", idToken: outcome.identityToken, profile: outcome.profile, issuedAt: outcome.issuedAt });
     }
   };
 
@@ -771,7 +805,7 @@ export function OnboardingContainer() {
             onBack={goBack}
             onContinue={goNext}
             continueLabel="Hesap oluştur"
-            continueDisabled={!accountValid || isSubmitting || google.isLoading}
+            continueDisabled={!accountValid || isSubmitting || google.isLoading || apple.isLoading}
             continueLoading={isSubmitting}
           >
             <AccountStep
@@ -788,11 +822,14 @@ export function OnboardingContainer() {
               }
               onGooglePress={handleGooglePress}
               googleLoading={google.isLoading}
+              onApplePress={handleApplePress}
+              appleLoading={apple.isLoading}
               googleEmail={googleSignup?.profile.email || null}
+              signupProvider={googleSignup?.provider ?? "google"}
               onUseOtherMethod={handleUseOtherMethod}
               // Kayit ile giris arasinda gecis ekran yigmaz; neden ve donus adresi korunur.
               onLoginPress={() => router.replace(loginHref({ reason, returnTo }))}
-              errorMessage={submitError ?? google.errorMessage}
+              errorMessage={submitError ?? google.errorMessage ?? apple.errorMessage}
             />
           </OnboardingScreen>
         );

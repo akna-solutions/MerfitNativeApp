@@ -8,7 +8,12 @@
     "scheme": "mbfitnativeapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "online.mbfit.app"
+      "bundleIdentifier": "online.mbfit.app",
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -63,6 +68,7 @@
       "expo-status-bar",
       "expo-video",
       "expo-web-browser",
+      "expo-apple-authentication",
       [
         "expo-notifications",
         {

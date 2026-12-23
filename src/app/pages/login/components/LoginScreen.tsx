@@ -14,7 +14,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { authReasonMessage, isAuthReason, registerHref, sanitizeReturnTo } from "../../../../shared/auth/access";
 import { useAuth } from "../../../../shared/auth/AuthContext";
+import { AppleButton } from "../../../../shared/auth/components/AppleButton";
 import { GoogleButton } from "../../../../shared/auth/components/GoogleButton";
+import { useAppleSignIn } from "../../../../shared/auth/useAppleSignIn";
 import { useGoogleSignIn } from "../../../../shared/auth/useGoogleSignIn";
 import { goToDashboardAfterAuth, goToEmailVerificationAfterAuth } from "../../../../shared/auth/navigation";
 import { ApiError, isApiError, NetworkError } from "../../../../services/api/client";
@@ -37,19 +39,21 @@ export function LoginScreen() {
   const reasonMessage = authReasonMessage(reason);
   const returnTo = sanitizeReturnTo(params.returnTo);
   const google = useGoogleSignIn({ returnTo });
+  const apple = useAppleSignIn({ returnTo });
 
   // Backend hem e-posta hem kullanici adi ile girisi destekler (bkz.
   // AuthService.FindUserByEmailOrUsernameAsync); bu yuzden burada e-posta formati zorunlu
   // tutulmaz, yalnizca alanin dolu olmasi yeterlidir.
   const identifierValid = emailOrUsername.trim().length > 0;
   const passwordValid = password.length >= 6;
-  const canSubmit = identifierValid && passwordValid && !isSubmitting && !google.isLoading;
+  const canSubmit = identifierValid && passwordValid && !isSubmitting && !google.isLoading && !apple.isLoading;
 
   const handleLogin = async () => {
     if (!canSubmit) return;
 
     setErrorMessage(null);
     google.setErrorMessage(null);
+    apple.setErrorMessage(null);
     setIsSubmitting(true);
     try {
       const result = await login({ emailOrUsername: emailOrUsername.trim(), password });
@@ -98,6 +102,21 @@ export function LoginScreen() {
       });
     }
   };
+
+  const handleAppleLogin = async () => {
+    setErrorMessage(null);
+    google.setErrorMessage(null);
+    const outcome = await apple.start();
+    if (outcome.type === "registrationRequired") {
+      // Google ile ayni: onboarding saglayici bilgileriyle on doldurulmus acilir (kimlik bellekte, provider: apple).
+      router.push({
+        pathname: "/pages/onboarding",
+        params: { google: "1", ...(reason ? { reason } : {}), ...(returnTo ? { returnTo } : {}) },
+      });
+    }
+  };
+
+  const socialError = google.errorMessage ?? apple.errorMessage;
 
   return (
     <KeyboardAvoidingView
@@ -166,8 +185,8 @@ export function LoginScreen() {
               <Text style={[styles.forgotLabel, { color: colors.primary }]}>Şifreni mi unuttun?</Text>
             </Pressable>
 
-            {errorMessage || google.errorMessage ? (
-              <Text style={styles.errorText}>{errorMessage ?? google.errorMessage}</Text>
+            {errorMessage || socialError ? (
+              <Text style={styles.errorText}>{errorMessage ?? socialError}</Text>
             ) : null}
 
             <View style={styles.dividerRow}>
@@ -176,7 +195,8 @@ export function LoginScreen() {
               <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
             </View>
 
-            <GoogleButton onPress={handleGoogleLogin} loading={google.isLoading} disabled={isSubmitting} />
+            <AppleButton onPress={handleAppleLogin} loading={apple.isLoading} disabled={isSubmitting || google.isLoading} />
+            <GoogleButton onPress={handleGoogleLogin} loading={google.isLoading} disabled={isSubmitting || apple.isLoading} />
           </View>
         </ScrollView>
 

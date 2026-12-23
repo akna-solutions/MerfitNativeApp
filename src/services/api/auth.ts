@@ -4,6 +4,8 @@ import {
   AccountActionResponse,
   AuthResponse,
   ConfirmEmailResponse,
+  AppleRegisterRequest,
+  AppleSignInRequest,
   GoogleRegisterRequest,
   GoogleSignInResponse,
   LoginRequest,
@@ -85,6 +87,49 @@ export async function googleRegister(request: GoogleRegisterRequest): Promise<Au
     refreshToken: result.refreshToken,
   });
   return result;
+}
+
+/**
+ * POST /api/auth/apple - Apple identity token'i ile giris (yalnizca iOS). Yanit ve token kaydi Google ile aynidir.
+ */
+export async function appleSignIn(request: AppleSignInRequest): Promise<GoogleSignInResponse> {
+  const result = await apiRequest<GoogleSignInResponse>("/api/auth/apple", {
+    method: "POST",
+    body: request,
+    skipAuth: true,
+  });
+
+  if (result.auth) {
+    await saveTokens({
+      accessToken: result.auth.accessToken,
+      refreshToken: result.auth.refreshToken,
+    });
+  }
+  return result;
+}
+
+/** POST /api/auth/apple/register - onboarding'in son adimi (Apple ile). */
+export async function appleRegister(request: AppleRegisterRequest): Promise<AuthResponse> {
+  const result = await apiRequest<AuthResponse>("/api/auth/apple/register", {
+    method: "POST",
+    body: request,
+    skipAuth: true,
+  });
+
+  await saveTokens({
+    accessToken: result.accessToken,
+    refreshToken: result.refreshToken,
+  });
+  return result;
+}
+
+/**
+ * DELETE /api/profile - hesabi kalici olarak siler (kisisel bilgiler silinir, tum oturumlar kapanir). Basarili
+ * olursa cihazdaki token'lar da temizlenir.
+ */
+export async function deleteAccount(): Promise<void> {
+  await apiRequest<void>("/api/profile", { method: "DELETE" });
+  await clearTokens();
 }
 
 /**

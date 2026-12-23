@@ -12,6 +12,8 @@ import {
 import * as authApi from "../../services/api/auth";
 import { getStoredTokens } from "../../services/api/tokenStorage";
 import {
+  AppleRegisterRequest,
+  AppleSignInRequest,
   AuthResponse,
   GoogleRegisterRequest,
   GoogleSignInResponse,
@@ -58,7 +60,16 @@ type AuthContextValue = {
   googleSignIn: (idToken: string) => Promise<GoogleSignInResponse>;
   /** Onboarding'in son adimi, Google ile: parolasiz hesap olusturur (veya var olan hesapla giris yapar). */
   googleRegister: (request: GoogleRegisterRequest) => Promise<AuthResponse>;
+  /** Apple identity token'i ile giris (iOS). Yanit googleSignIn ile ayni bicimdedir. */
+  appleSignIn: (request: AppleSignInRequest) => Promise<GoogleSignInResponse>;
+  /** Onboarding'in son adimi, Apple ile. */
+  appleRegister: (request: AppleRegisterRequest) => Promise<AuthResponse>;
   logout: () => Promise<void>;
+  /**
+   * Hesabi kalici olarak siler (DELETE /api/profile) ve cihazdaki oturumu kapatir. Sunucu hatasinda istisna
+   * firlatir ve oturum acik kalir.
+   */
+  deleteAccount: () => Promise<void>;
   /** 401 gibi durumlarda (bkz. services/api/client.ts) token'lar client tarafinda temizlendiginde cagirilir. */
   forceSignOut: () => void;
   /**
@@ -132,6 +143,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, [applySession]);
 
+  const appleSignIn = useCallback(async (request: AppleSignInRequest) => {
+    const result = await authApi.appleSignIn(request);
+    if (result.auth) {
+      applySession(result.auth);
+    }
+    return result;
+  }, [applySession]);
+
+  const appleRegister = useCallback(async (request: AppleRegisterRequest) => {
+    const result = await authApi.appleRegister(request);
+    clearPendingGoogleSignup();
+    applySession(result);
+    return result;
+  }, [applySession]);
+
   const markEmailConfirmed = useCallback(() => setEmailConfirmed(true), []);
 
   const logout = useCallback(async () => {
@@ -140,6 +166,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await deactivateStoredPushToken("Logout");
     await authApi.logout();
     // Cihazdaki Google oturumu da kapatilir; bir sonraki "Google ile devam et" hesap seciciyi yeniden gosterir.
+    await signOutFromGoogle();
+    clearPendingGoogleSignup();
+    setUserName(null);
+    setUsername(null);
+    setEmail(null);
+    setEmailConfirmed(null);
+    setStatus("signedOut");
+    bumpSession();
+  }, [bumpSession]);
+
+  const deleteAccount = useCallback(async () => {
+    // Sunucu hesabi silerken bu kullanicinin tum cihaz kayitlarini da kaldirir; once istek, sonra yerel temizlik.
+    await authApi.deleteAccount();
     await signOutFromGoogle();
     clearPendingGoogleSignup();
     setUserName(null);
@@ -168,9 +207,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       status, isAuthenticated: status === "signedIn", isGuest: status === "signedOut", userName, username, email, emailConfirmed, markEmailConfirmed,
-      login, register, googleSignIn, googleRegister, logout, forceSignOut, sessionVersion,
+      login, register, googleSignIn, googleRegister, appleSignIn, appleRegister, logout, deleteAccount, forceSignOut, sessionVersion,
     }),
-    [status, userName, username, email, emailConfirmed, markEmailConfirmed, login, register, googleSignIn, googleRegister, logout, forceSignOut, sessionVersion],
+    [status, userName, username, email, emailConfirmed, markEmailConfirmed, login, register, googleSignIn, googleRegister, appleSignIn, appleRegister, logout, deleteAccount, forceSignOut, sessionVersion],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

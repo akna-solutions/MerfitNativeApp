@@ -104,6 +104,21 @@ export type GoogleRegisterRequest = Omit<RegisterRequest, "email" | "password" |
   idToken: string;
 };
 
+/**
+ * POST /api/auth/apple - Sign in with Apple identity token'i. Apple ad/soyadi yalnizca ilk yetkilendirmede verir;
+ * varsa onboarding'i on doldurmak icin gonderilir. Yanit GoogleSignInResponse ile aynidir.
+ */
+export type AppleSignInRequest = {
+  identityToken: string;
+  firstName?: string | null;
+  lastName?: string | null;
+};
+
+/** POST /api/auth/apple/register - onboarding alanlari + Apple identity token. */
+export type AppleRegisterRequest = Omit<RegisterRequest, "email" | "password" | "confirmPassword"> & {
+  identityToken: string;
+};
+
 // ---- E-posta dogrulama / sifre sifirlama (MerfitCustomerApi AccountEmailDtos) ----
 /** POST /api/auth/email-verification/resend */
 export type ResendVerificationEmailResponse = {
