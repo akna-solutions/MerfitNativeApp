@@ -11,13 +11,13 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://aknaone-api.mbfit.online"
+        "EXPO_PUBLIC_API_URL": "https://api.mbfit.online"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://aknaone-api.mbfit.online"
+        "EXPO_PUBLIC_API_URL": "https://api.mbfit.online"
       }
     }
   },
