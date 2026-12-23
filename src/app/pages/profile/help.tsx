@@ -6,6 +6,7 @@ import { ProfileDetailShell } from "../../../shared/profile/components/ProfileDe
 import { SettingsRow } from "../../../shared/profile/components/SettingsRow";
 import { SettingsSection } from "../../../shared/profile/components/SettingsSection";
 import { useTheme } from "../../../shared/theme/ThemeContext";
+import { SUPPORT_EMAIL } from "../../../shared/legal/content";
 
 const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
@@ -37,7 +38,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
 
 function sendMail(subject: string) {
   Linking.openURL(
-    `mailto:support@mbfit.app?subject=${encodeURIComponent(subject)}`,
+    `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`,
   ).catch(() => {});
 }
 

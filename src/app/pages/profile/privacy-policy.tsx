@@ -1,20 +1,11 @@
-import { StyleSheet, Text } from "react-native";
-
+import { LegalDocument } from "../../../shared/legal/LegalDocument";
+import { LEGAL_UPDATED_AT, PRIVACY_INTRO, PRIVACY_SECTIONS } from "../../../shared/legal/content";
 import { ProfileDetailShell } from "../../../shared/profile/components/ProfileDetailShell";
-import { useTheme } from "../../../shared/theme/ThemeContext";
 
 export default function PrivacyPolicyRoute() {
-  const { colors } = useTheme();
-
   return (
     <ProfileDetailShell title="Gizlilik Politikası">
-      <Text style={[styles.text, { color: colors.textSecondary }]}>
-        Gizlilik Politikası içeriğin burada görünecek.
-      </Text>
+      <LegalDocument updatedAt={LEGAL_UPDATED_AT} intro={PRIVACY_INTRO} sections={PRIVACY_SECTIONS} />
     </ProfileDetailShell>
   );
 }
-
-const styles = StyleSheet.create({
-  text: { fontSize: 13, lineHeight: 20 },
-});

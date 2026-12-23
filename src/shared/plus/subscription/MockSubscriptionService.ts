@@ -49,5 +49,12 @@ export class MockSubscriptionService implements SubscriptionService {
   }
 }
 
+/**
+ * Gercek App Store / Google Play satin almasi baglanana kadar false: Plus ekrani ozellikleri tanitir ama fiyat,
+ * satin alma ve geri yukleme gostermez. App Store kurali 3.1.1 geregi dijital abonelik yalnizca uygulama ici satin
+ * alma ile satilabilir; sahte satin alma (MockSubscriptionService) yayinlanan surumde gorunmemelidir.
+ */
+export const PLUS_PURCHASES_ENABLED = false;
+
 export const subscriptionService: SubscriptionService =
   new MockSubscriptionService();

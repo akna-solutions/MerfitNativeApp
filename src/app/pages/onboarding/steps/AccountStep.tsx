@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DumbbellSpinner } from "../../../../shared/motion/DumbbellSpinner";
 
 import { OnboardingInput } from "../components/OnboardingInput";
+import { AppleButton } from "../../../../shared/auth/components/AppleButton";
 import { GoogleButton } from "../../../../shared/auth/components/GoogleButton";
 import { UsernameAvailability } from "../../../../shared/auth/useUsernameAvailability";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
@@ -19,6 +20,11 @@ type Props = {
   confirmPassword: string;
   onConfirmPasswordChange: (value: string) => void;
   onGooglePress: () => void;
+  /** "Apple ile devam et" (yalnizca iOS'ta gorunur). */
+  onApplePress?: () => void;
+  appleLoading?: boolean;
+  /** googleEmail doluyken hangi saglayiciyla kayit olundugu. */
+  signupProvider?: "google" | "apple";
   /** Google hesap secici / sunucu kontrolu suruyor. */
   googleLoading?: boolean;
   /**
@@ -47,6 +53,9 @@ export function AccountStep({
   onConfirmPasswordChange,
   onGooglePress,
   googleLoading = false,
+  onApplePress,
+  appleLoading = false,
+  signupProvider = "google",
   googleEmail,
   onUseOtherMethod,
   onLoginPress,
@@ -79,9 +88,11 @@ export function AccountStep({
     return (
       <View>
         <View style={[styles.googleAccount, { borderColor: colors.border, backgroundColor: colors.inputBackground }]}>
-          <Ionicons name="logo-google" size={18} color={colors.text} />
+          <Ionicons name={signupProvider === "apple" ? "logo-apple" : "logo-google"} size={18} color={colors.text} />
           <View style={styles.googleAccountText}>
-            <Text style={[styles.googleAccountLabel, { color: colors.textSecondary }]}>Google hesabınla kayıt oluyorsun</Text>
+            <Text style={[styles.googleAccountLabel, { color: colors.textSecondary }]}>
+              {signupProvider === "apple" ? "Apple hesabınla kayıt oluyorsun" : "Google hesabınla kayıt oluyorsun"}
+            </Text>
             <Text style={[styles.googleAccountEmail, { color: colors.text }]} numberOfLines={1}>{googleEmail}</Text>
           </View>
         </View>
@@ -143,7 +154,10 @@ export function AccountStep({
         <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
       </View>
 
-      <GoogleButton onPress={onGooglePress} loading={googleLoading} />
+      {onApplePress ? (
+        <AppleButton onPress={onApplePress} loading={appleLoading} disabled={googleLoading} />
+      ) : null}
+      <GoogleButton onPress={onGooglePress} loading={googleLoading} disabled={appleLoading} />
 
       <Pressable onPress={onLoginPress} hitSlop={8} style={styles.loginRow}>
         <Text style={[styles.loginText, { color: colors.textSecondary }]}>

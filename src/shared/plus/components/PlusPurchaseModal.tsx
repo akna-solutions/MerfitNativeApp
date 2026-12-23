@@ -12,7 +12,7 @@ import { DumbbellSpinner } from "../../motion/DumbbellSpinner";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { PLUS_BENEFITS, PLUS_FEATURES } from "../featureRegistry";
-import { subscriptionService } from "../subscription/MockSubscriptionService";
+import { PLUS_PURCHASES_ENABLED, subscriptionService } from "../subscription/MockSubscriptionService";
 import { Product, SubscriptionPlan } from "../subscription/SubscriptionService";
 import { useTheme } from "../../theme/ThemeContext";
 import { PlusFeature } from "../types";
@@ -163,6 +163,8 @@ export function PlusPurchaseModal({
                 ))}
               </View>
 
+              {PLUS_PURCHASES_ENABLED ? (
+              <>
               <View style={styles.planToggle}>
                 {(["monthly", "yearly"] as SubscriptionPlan[]).map((option) => {
                   const active = option === plan;
@@ -220,6 +222,23 @@ export function PlusPurchaseModal({
               >
                 <Text style={[styles.textButtonLabel, { color: colors.textSecondary }]}>Satın Almayı Geri Yükle</Text>
               </Pressable>
+              </>
+              ) : (
+              <>
+                <View style={[styles.priceCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <Text style={[styles.price, { color: colors.text }]}>Çok yakında</Text>
+                  <Text style={[styles.pricePeriod, { color: colors.textSecondary }]}>
+                    MB FIT+ üyeliği yakında uygulama içinden alınabilecek.
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={onClose}
+                  style={[styles.primaryButton, { backgroundColor: colors.primaryPressed }]}
+                >
+                  <Text style={styles.primaryLabel}>Tamam</Text>
+                </Pressable>
+              </>
+              )}
 
               <Text style={[styles.legal, { color: colors.textSecondary }]}>Şartlar · Gizlilik</Text>
             </ScrollView>
