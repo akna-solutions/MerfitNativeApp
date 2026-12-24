@@ -6,6 +6,7 @@ import {
   NotificationItem,
   NotificationPreferences,
   NotificationTypeSetting,
+  NotificationTestResult,
   PagedResult,
   RegisterDeviceRequest,
   UpdateNotificationPreferencesRequest,
@@ -58,6 +59,14 @@ export async function markAllNotificationsRead(category?: NotificationCategory, 
 /** POST /api/notifications/{id}/read - yalnizca oturumdaki kullanicinin bildirimi etkilenir. */
 export async function markNotificationRead(id: number): Promise<void> {
   return apiRequest<void>(`/api/notifications/${id}/read`, { method: "POST" });
+}
+
+/**
+ * POST /api/notifications/test - oturumdaki kullanicinin kendi cihazlarina hemen bir test push'u gonderir ve
+ * gelen kutusuna bir kayit ekler. Yanit cihaz bazinda Expo/APNs sonucunu ve Turkce bir aciklama icerir.
+ */
+export async function sendTestNotification(): Promise<NotificationTestResult> {
+  return apiRequest<NotificationTestResult>("/api/notifications/test", { method: "POST" });
 }
 
 /** GET /api/notifications/settings */
