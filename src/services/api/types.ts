@@ -1036,6 +1036,31 @@ export type NotificationItem = {
 };
 
 /** GET/PUT /api/notifications/preferences - push ana anahtari, sessiz saatler ve saat dilimi. */
+/** POST /api/notifications/test yaniti. */
+export type NotificationTestStatus = "Ok" | "Pending" | "NoDevice" | "Rejected" | "ProviderError";
+
+export type NotificationTestDevice = {
+  deviceId: number;
+  platform: string;
+  deviceName: string | null;
+  appVersion: string | null;
+  lastSeenAt: string | null;
+  sendOutcome: string;
+  receiptStatus: "Ok" | "Error" | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+};
+
+export type NotificationTestResult = {
+  notificationId: number;
+  pushEnabled: boolean;
+  activeDeviceCount: number;
+  anyAccepted: boolean;
+  status: NotificationTestStatus;
+  message: string;
+  devices: NotificationTestDevice[];
+};
+
 export type NotificationPreferences = {
   pushEnabled: boolean;
   /** "SS:dd" (kullanicinin yerel saati) veya null. */
