@@ -154,6 +154,12 @@ async function shouldPromptForPermission(permission: Notifications.NotificationP
 }
 
 let syncInFlight: Promise<void> | null = null;
+let lastSyncError: string | null = null;
+
+/** Son push kaydi denemesinin hatasi (token alinamadi, backend'e kaydedilemedi); basariliysa null. Teshis icin. */
+export function getLastPushSyncError(): string | null {
+  return lastSyncError;
+}
 
 /**
  * Izin durumunu backend kaydiyla esitler:
@@ -202,7 +208,9 @@ async function doSync({ promptIfNeeded }: { promptIfNeeded: boolean }): Promise<
       timeZone: getDeviceTimeZone(),
     });
     await writeItem(PUSH_TOKEN_KEY, token);
+    lastSyncError = null;
   } catch (error) {
+    lastSyncError = (error as Error)?.message || "Bilinmeyen hata";
     if (__DEV__) console.warn("[Push] Kayıt yapılamadı:", (error as Error)?.message);
   }
 }

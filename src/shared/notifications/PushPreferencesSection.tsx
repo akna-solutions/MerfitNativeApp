@@ -2,14 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ApiError } from "../../services/api/client";
-import { getNotificationPreferences, updateNotificationPreferences } from "../../services/api/notifications";
+import { getNotificationPreferences, sendTestNotification, updateNotificationPreferences } from "../../services/api/notifications";
 import { NotificationPreferences } from "../../services/api/types";
 import { SettingsSection } from "../profile/components/SettingsSection";
 import { SettingsToggle } from "../profile/components/SettingsToggle";
 import { useTheme } from "../theme/ThemeContext";
 import {
   getDeviceTimeZone,
+  getEasProjectId,
+  getLastPushSyncError,
   getPushPermissionState,
+  isPushSupported,
   PushPermissionState,
   requestPushPermission,
   syncPushRegistration,
@@ -41,6 +44,7 @@ export function PushPreferencesSection() {
   const [permission, setPermission] = useState<PushPermissionState>("undetermined");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [testState, setTestState] = useState<{ running: boolean; message: string | null }>({ running: false, message: null });
 
   const refreshPermission = useCallback(() => {
     getPushPermissionState().then(setPermission);
@@ -83,6 +87,32 @@ export function PushPreferencesSection() {
       if (result === "granted") void syncPushRegistration({ promptIfNeeded: false });
     } else if (permission === "denied") {
       Linking.openSettings().catch(() => {});
+    }
+  };
+
+  // Telefona gercekten push gelip gelmedigini ve gelmiyorsa nedenini gosterir. Once cihaz kaydi yenilenir.
+  const onTestPress = async () => {
+    setTestState({ running: true, message: null });
+    let localNote = "";
+    if (!isPushSupported()) {
+      localNote = getEasProjectId()
+        ? "Bu ortamda (simülatör/emülatör, web veya Expo Go) anlık bildirim alınamaz. "
+        : "Uygulama yapılandırmasında EAS projectId yok; anlık bildirim kaydı yapılamıyor. ";
+    } else if (permission !== "granted") {
+      localNote = "Bu cihazda bildirim izni kapalı. ";
+    } else {
+      await syncPushRegistration({ promptIfNeeded: false });
+      const syncError = getLastPushSyncError();
+      if (syncError) localNote = `Cihaz kaydı yapılamadı: ${syncError}. `;
+    }
+    try {
+      const result = await sendTestNotification();
+      setTestState({ running: false, message: `${localNote}${result.message}`.trim() });
+    } catch (e) {
+      setTestState({
+        running: false,
+        message: `${localNote}${e instanceof ApiError ? e.message : "Test bildirimi gönderilemedi."}`.trim(),
+      });
     }
   };
 
@@ -144,6 +174,27 @@ export function PushPreferencesSection() {
             </Pressable>
           ) : null}
         </View>
+        <View style={[styles.quietBlock, styles.lastBlock, { borderTopColor: colors.border }, styles.testBlock]}>
+          <Text style={[styles.title, { color: colors.text }]}>Bildirim testi</Text>
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            Telefonuna bir test bildirimi gönderir; gelmezse nedenini burada gösterir.
+          </Text>
+          <Pressable
+            testID="push-test-button"
+            disabled={testState.running}
+            onPress={onTestPress}
+            style={[styles.chip, styles.action, { backgroundColor: colors.primary, opacity: testState.running ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.chipLabel, { color: "#FFFFFF" }]}>
+              {testState.running ? "Gönderiliyor…" : "Test bildirimi gönder"}
+            </Text>
+          </Pressable>
+          {testState.message ? (
+            <Text testID="push-test-result" style={[styles.hint, { color: colors.text }]}>
+              {testState.message}
+            </Text>
+          ) : null}
+        </View>
       </SettingsSection>
       {error ? <Text style={[styles.hint, styles.error, { color: colors.textSecondary }]}>{error}</Text> : null}
     </View>
@@ -159,6 +210,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
   lastBlock: { borderBottomWidth: 0 },
+  testBlock: { borderTopWidth: StyleSheet.hairlineWidth },
   action: { alignSelf: "flex-start", marginTop: 4 },
   chipLabel: { fontSize: 13, fontWeight: "600" },
 });
