@@ -24,6 +24,7 @@ import { CHARACTER_ANIMATIONS, CHARACTER_MODEL } from "../registry";
 import type { CharacterAnimation, CharacterView } from "../types";
 import { cameraDistance, stepWeights } from "./blending";
 import { loadGlb } from "./loadGlb";
+import { applyStudioLook, KEY_LIGHT, RIM_LIGHT, SKY_LIGHT } from "./materials";
 
 const FOV = 24;
 /** Ayakkabi tabaninin model icindeki yuksekligi. */
@@ -68,12 +69,12 @@ export class CharacterScene {
     this.renderer.setPixelRatio(1);
     this.scene.background = new Color(background);
 
-    this.scene.add(new HemisphereLight(0xffffff, 0xd8dcec, 1.55));
-    const key = new DirectionalLight(0xfff2e4, 2.5);
-    key.position.set(1.6, 2.6, 3);
+    this.scene.add(new HemisphereLight(SKY_LIGHT.sky, SKY_LIGHT.ground, SKY_LIGHT.intensity));
+    const key = new DirectionalLight(KEY_LIGHT.color, KEY_LIGHT.intensity);
+    key.position.set(...KEY_LIGHT.position);
     // Arkadan gelen mavi isik: siyah kiyafeti zeminden ayirir ve marka rengini tasir.
-    const rim = new DirectionalLight(0x8fb4ff, 2);
-    rim.position.set(-2.2, 2, -2);
+    const rim = new DirectionalLight(RIM_LIGHT.color, RIM_LIGHT.intensity);
+    rim.position.set(...RIM_LIGHT.position);
     this.scene.add(key, rim, floorShadow(), floorRing(accent));
   }
 
@@ -88,6 +89,7 @@ export class CharacterScene {
       if (!mesh.isMesh) return;
       // Iskeletli mesh'in sinir kutusu dinlenme pozuna gore hesaplanir; karakter zaten hep karede.
       mesh.frustumCulled = false;
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(applyStudioLook);
       if (mesh.morphTargetInfluences) this.faceMeshes.push(mesh.name);
     });
     this.model = gltf.scene;

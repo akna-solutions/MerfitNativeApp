@@ -4,17 +4,18 @@ import bpy,bmesh,sys,tempfile,re,numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import tessellate_polygon
+HERE=os.path.dirname(os.path.abspath(__file__))
 import body as B
 from rig import *
 bpy.ops.wm.read_factory_settings(use_empty=True);S=bpy.context.scene
 rng=np.random.default_rng(7)
 sm=lambda v,a,b:(lambda q:q*q*(3-2*q))(np.clip((np.asarray(v,float)-a)/(b-a),0,1))
-EXPR=dict(smile={'mouth-corner-puller':1.,'mouth-upward-retraction':.38,'eye-left-slit':.2,'eye-right-slit':.2},
-          open={'mouth-open':.45},blinkL={'eye-left-closure':1.},blinkR={'eye-right-closure':1.},
+EXPR=dict(smile={'mouth-corner-puller':1.35,'mouth-upward-retraction':.55,'eye-left-slit':.10,'eye-right-slit':.10},
+          open={'mouth-open':.5},blinkL={'eye-left-closure':1.},blinkR={'eye-right-closure':1.},
           brows={k:.8 for k in('eyebrows-left-up','eyebrows-right-up')})
 for k in list(EXPR['brows']):
     assert os.path.exists(B.D+f'targets/expression/units/caucasian/{k}.target'),sorted(os.listdir(B.D+'targets/expression/units/caucasian'))
-EV={k:B.build(e)[0]-V for k,e in EXPR.items()}
+EV={k:B.build(e)[0]-V for k,e in EXPR.items()};VR=B.build(ref=True)[0]
 WB={}
 for b,l in W.items():
     d=WB.setdefault(bonemap(b),{})
@@ -67,17 +68,18 @@ def xfer(A,T,I,C):return (A[T[I]]*C[:,:,None]).sum(1)
 cen=lambda f:V[f].mean(0)
 # ---------------- skin
 EL_=np.mean([V[i] for f in F['helper-l-eye'] for i in f],0);print('eye',EL_)
+ER_=np.mean([VR[i] for f in F['helper-l-eye'] for i in f],0)
 head_f=[f for f in F['body'] if cen(f)[2]>1.40 and abs(cen(f)[0])<.15]
 hs=set(map(tuple,head_f));rest_f=[f for f in F['body'] if tuple(f) not in hs]
-mk=list(EV);HP,hf,(HW,*HM_)=sub_quads(V,head_f,[WM]+[EV[k] for k in mk]);HMo=dict(zip(mk,HM_));HT=tri(hf);HNn=normals(HP,HT);htree=bvh(HP,HT)
+mk=list(EV);HP,hf,(HW,*HM_)=sub_quads(V,head_f,[WM]+[EV[k] for k in mk]+[VR],2);HPR=HM_.pop();HMo=dict(zip(mk,HM_));HT=tri(hf);HNn=normals(HP,HT);htree=bvh(HP,HT)
 MZ=1.5485
 def paint(P,Nn,T):
-    x,y,z=np.abs(P[:,0]),P[:,1],P[:,2];n=len(P);skin=RGB(226,160,121);c=np.tile(skin,(n,1))
+    x,y,z=np.abs(P[:,0]),P[:,1],P[:,2];n=len(P);skin=RGB(232,171,136);c=np.tile(skin,(n,1))
     mix=lambda c,t,m:c*(1-m[:,None])+np.asarray(t)*m[:,None]
     th=np.degrees(np.arctan2(x,-(y+.045)));head=sm(z,1.47,1.50)
     g=lambda cx,cz,r:np.exp(-((P[:,0]*np.sign(P[:,0])-cx)**2+(z-cz)**2)/r**2)*(y<-.08)
-    c=mix(c,RGB(219,122,92),.42*g(.045,1.585,.020)+.35*g(0,1.586,.011)); ear=(x>.079)&(z>1.56)&(z<1.645)&(y>-.07);c=mix(c,RGB(214,128,98),ear*.45)
-    c=mix(c,RGB(178,108,82),.35*np.exp(-((x-EL_[0])**2/.022**2+(z-EL_[2])**2/.011**2))*(y<-.09))
+    c=mix(c,RGB(226,122,98),.30*g(.045,1.585,.020)+.35*g(0,1.586,.011)); ear=(x>.079)&(z>1.56)&(z<1.645)&(y>-.07);c=mix(c,RGB(214,128,98),ear*.45)
+    c=mix(c,RGB(196,122,96),.16*np.exp(-((x-ER_[0])**2/.022**2+(z-ER_[2])**2/.011**2))*(y<-.09))
     # beard
     from numpy import interp
     top=interp(th,[0,9,16,24,32,42,54,66,78,92],[1.5640,1.5655,1.5625,1.5570,1.5480,1.5450,1.5490,1.566,1.600,1.630]);jit=.0006*np.sin(th*1.9)
@@ -88,19 +90,19 @@ def paint(P,Nn,T):
     gap=np.exp(-((x-.013)**2/.006**2+(z-1.5325)**2/.003**2));bd=bd*(1-lip)*(1-.75*gap)
     nos=np.exp(-((x-.0)**2/.018**2+(z-1.577)**2/.008**2));bd=bd*(1-sm(nos,.55,.85))*(1-sm(x,.074,.080)*(z<1.60)*(y>-.075))
     c=mix(c,RGB(205,118,98),lip*.62)
-    beard=bd;c=mix(c,RGB(58,37,28),beard*.90)
+    beard=bd;c=mix(c,RGB(50,33,26),beard*.90)
     nost=(Nn[:,2]<-.35)&(x<.014)&(z>1.571)&(z<1.5835)&(y<-.13);c=mix(c,RGB(120,60,48),nost*.6)
     # scalp / fade
     hl=interp(th,[0,20,36,48,58,70,84,96,120,180],[1.689,1.687,1.677,1.664,1.648,1.640,1.618,1.630,1.560,1.528]);hr=sm(z-hl-.0015*np.sin(th*1.3),-.004,.005)*(1-ear)*(z>1.52)
-    fade=interp(z,[1.53,1.60,1.67],[.35,.72,.96]);c=mix(c,RGB(44,29,23),hr*np.where(th>45,fade,.95))
+    fade=interp(z,[1.53,1.60,1.67],[.35,.72,.96]);c=mix(c,RGB(38,26,22),hr*np.where(th>45,fade,.95))
     sb=(th>80)&(th<92)&(z>1.59)&(z<1.66)&~ear;c=mix(c,RGB(48,31,25),sb*.0)
     inner=np.zeros(n)
     return c,beard,hr*head,lip
-hc,beard,hair_m,lip=paint(HP,HNn,HT);hc0=hc
+HNR=normals(HPR,HT);hc,beard,hair_m,lip=paint(HPR,HNR,HT);hc0=hc
 # inside of the mouth: vertices behind the lips facing inwards
-inn=(np.abs(HP[:,0])<.034)&(np.abs(HP[:,2]-MZ)<.030)&(HP[:,1]>-.1445+np.abs(HP[:,0])*.55)&(HP[:,1]<-.06)
+inn=(np.abs(HPR[:,0])<.034)&(np.abs(HPR[:,2]-MZ)<.030)&(HPR[:,1]>-.1445+np.abs(HPR[:,0])*.55)&(HPR[:,1]<-.06)
 cov=np.array([htree.ray_cast(Vector(p)+Vector((0,-.0008,0)),Vector((0,-1,0)))[0] is not None for p in HP]);inn&=cov;hc[inn]=RGB(92,30,32)
-rb=beard*(1-.5*sm(np.abs(HP[:,0]),.06,.08));HP=HP+HNn*(rb*.0016+hair_m*.0018)[:,None]
+HPL=HP.copy();V0=V.copy();HP=HP+HNn*(beard*.0006+hair_m*.0008)[:,None]
 def ribbon(path,wid,hgt,nrm,sides=7):
     """closed lens tube. path (k,3), wid/hgt (k,), nrm (k,3) up vector"""
     path=np.asarray(path);tg=np.gradient(path,axis=0);tg/=np.linalg.norm(tg,axis=1,keepdims=True);P=[];T=[];U=[]
@@ -184,15 +186,35 @@ lowz=1-sm(P[:,2],1.06,1.22);P0=P.copy();P=smooth(P,E,10,.5*fz);P2=smooth(P,E,45,
 Nn=normals(P,tri(fc));arm_=sm(np.abs(P[:,0]),.20,.25);off=.0085+.007*lowz+.0030*arm_*sm((np.abs(P)-SH)@ua,.03,.16)
 neck=sm(P[:,2],1.40,1.425)*(np.abs(P[:,0])<.14);off=off-.0045*neck
 P=P+Nn*off[:,None];P=push(P,fc,off*.8);P=smooth(P,E,5,.5*fz);P=push(P,fc,off*.65)
-SHU=(P.copy(),[list(f) for f in fc],w.copy());P,fc,w=recut(P,fc,w,final_shirt);col=np.tile(RGB(24,25,29),(len(P),1))
-SHIRT=(P.copy(),tri(fc),w.copy())
-_a=np.linspace(0,2*np.pi,49);_st=bvh(SHU[0],tri(SHU[1]));_pt=[];_nr=[]
-for a_ in _a:
-    h=_st.ray_cast(Vector((.0725*np.sin(a_),-.030-.0715*np.cos(a_),1.60)),Vector((0,0,-1)));_pt.append(np.array(h[0])+np.array(h[1])*.0012);_nr.append(np.array(h[1]))
-_pt=np.array(_pt);_pt[:,2]=np.minimum(_pt[:,2],1.457);_q=[_st.find_nearest(Vector(a)) for a in _pt];_pt=np.array([np.array(a[0])+np.array(a[1])*.0016 for a in _q]);_nr=[np.array(a[1]) for a in _q]
-for _ in range(4):_pt[:-1]=.5*_pt[:-1]+.25*np.roll(_pt[:-1],1,0)+.25*np.roll(_pt[:-1],-1,0);_pt[-1]=_pt[0]
-_p,_t,_u=ribbon(_pt,np.full(49,.0075),np.full(49,.0036),np.array(_nr),8);_I,_C=bary(SHU[0],tri(SHU[1]),_st,_p)
-add('collar','cloth',_p,_t,RGB(34,36,42),xfer(SHU[2],tri(SHU[1]),_I,_C));P,fc,w,col=rim(P,fc,w,col);add('shirt','cloth',P,tri(fc),col,w)
+P,fc,w=recut(P,fc,w,final_shirt)
+exec(open(os.path.join(HERE,'cloth.py')).read())
+P,fc,w=subdiv_simple(P,fc,w);print('shirt sub',len(P))
+def tidy(P,fc,pick,it=40):
+    """kenar cizgisini duzlestir, komsulari yumusat"""
+    E_=nbrs(len(P),fc)
+    for L_ in loops(fc):
+        q=P[L_]
+        if not pick(q.mean(0)):continue
+        q0=q.copy()
+        for _ in range(it):q=.5*q+.25*np.roll(q,1,0)+.25*np.roll(q,-1,0)
+        q=q.mean(0)+(q-q.mean(0))*(np.linalg.norm(q0-q0.mean(0),axis=1).mean()/np.linalg.norm(q-q.mean(0),axis=1).mean());P[L_]=q
+        d=np.linalg.norm(P[:,None]-q[None,::3],axis=2).min(1);f=.5*(1-sm(d,.004,.030));f[L_]=0;P=smooth(P,E_,12,f)
+    return P
+isneck=lambda m:m[2]>1.36 and abs(m[0])<.05
+P=tidy(P,fc,isneck,50);P=tidy(P,fc,lambda m:abs(m[0])>.2,20);P=push(P,fc,np.full(len(P),.004))
+pin=(1-sm(np.linalg.norm(P-P[[i for L_ in loops(fc) if isneck(P[L_].mean(0)) for i in L_]].mean(0),axis=1),.085,.13))
+ax_=np.abs(P[:,0]);slv=sm(ax_,.17,.23);chest=sm(P[:,2],1.16,1.24)*(1-slv)*(P[:,1]<-.02)
+grow=.05+.11*(1-sm(P[:,2],1.05,1.22))*(1-slv)+.08*slv-.040*chest
+P=simulate(P,fc,w,pin,grow,frames=32,bend=3,tens=14)
+col=np.tile(RGB(42,44,52),(len(P),1));SHIRT=(P.copy(),tri(fc),w.copy())
+# yaka: simulasyondan cikan boyun cizgisini izler
+_st=bvh(*SHIRT[:2])
+for L_ in loops(fc):
+    if not isneck(P[L_].mean(0)):continue
+    q=P[L_][::2];q=np.concatenate([q,q[:1]]);_nr=np.array([np.array(_st.find_nearest(Vector(a))[1]) for a in q])
+    for _ in range(12):_nr[:-1]=(.5*_nr[:-1]+.25*np.roll(_nr[:-1],1,0)+.25*np.roll(_nr[:-1],-1,0));_nr[-1]=_nr[0]
+    _nr/=np.linalg.norm(_nr,axis=1,keepdims=True);_p,_t,_u=ribbon(q+np.array(_nr)*.0024,np.full(len(q),.0068),np.full(len(q),.0034),np.array(_nr),8);_I,_C=bary(SHIRT[0],SHIRT[1],_st,_p);add('collar','cloth',_p,_t,RGB(50,53,62),xfer(w,SHIRT[1],_I,_C))
+P,fc,w,col=rim(P,fc,w,col);add('shirt','cloth',P,tri(fc),col,w)
 # shorts
 HEM=.655
 def cut_shorts(bm):
@@ -215,13 +237,14 @@ inner=sm(-rd[:,0]*np.sign(P[:,0]),.35,.9)*(1-.35*dn);Nn=Nn*(1-dn[:,None])+rd*dn[
 off=.006+.022*dn*(1-.55*inner);P=P+Nn*off[:,None]
 P[:,0]=np.where((np.abs(P[:,0])<.0035)&(R0[:,2]<.86)&(np.abs(R0[:,0])>.004),.0035*np.sign(R0[:,0]),P[:,0])
 fold=.0022*np.sin(np.arctan2(rd[:,0],rd[:,1])*7)*dn;P=P+rd*fold[:,None];P=push(P,fc,np.full(len(P),.0045));P=smooth(P,E,2,.4*fz)
-P,fc,w=recut(P,fc,w,final_shorts);R0=P.copy()
-fcen=np.array([R0[f].mean(0) for f in fc]);base=RGB(21,22,26);blue=RGB(30,98,246)
+P,fc,w=recut(P,fc,w,final_shorts);P,fc,w=subdiv_simple(P,fc,w);R0=P.copy()
+pin=sm(P[:,2],.985,1.010);legd=1-sm(P[:,2],.66,.90);P=simulate(P,fc,w,pin,.03+.090*legd,frames=32,bend=2.5,tens=12,thick=.005)
+fcen=np.array([R0[f].mean(0) for f in fc]);base=RGB(36,38,46);blue=RGB(30,98,246)
 hemline=HEM+.034+.06*(np.abs(fcen[:,0])-.13);yy=-.10*(fcen[:,2]-.80);isb=(fcen[:,2]<hemline)|((np.abs(fcen[:,0])>.085)&(fcen[:,1]>-.040+yy)&(fcen[:,1]<yy)&(fcen[:,2]<1.02))
 def split(P,fc,w,flag):
     A=[f for f,k in zip(fc,flag) if k];Bf=[f for f,k in zip(fc,flag) if not k];return A,Bf
 P,fc2,w,_c=rim(P,fc,w,np.tile(base,(len(P),1)));isb=np.concatenate([isb,[fcc[0]<0 for fcc in np.zeros((len(fc2)-len(fc),1))]]);isb[len(fc):]=[R0[f[0]][2]<HEM+.06 for f in fc2[len(fc):]]
-SHORTS=(P.copy(),tri(fc2));A,Bf=split(P,fc2,w,isb)
+SHORTS=(P.copy(),tri(fc2));SHORTSW=w.copy();A,Bf=split(P,fc2,w,isb)
 def compact(P,T,*a):
     u,i=np.unique(T,return_inverse=True);return (P[u],i.reshape(T.shape),*[x[u] for x in a])
 NS=normals(P,tri(fc2))
@@ -230,19 +253,48 @@ for nme,ff,c in(('shortsBlue',A,blue),('shorts',Bf,base)):
 # ---------------- visible skin elsewhere (hide what clothes cover)
 ct=[bvh(*SHIRT[:2]),bvh(*SHORTS)];hid=np.zeros(len(V),bool)
 used=np.unique([i for f in F['body'] for i in f])
+VI=to_idle(V,WM);NI=normals(VI,BF);cti=[bvh(to_idle(SHIRT[0],SHIRT[2]),SHIRT[1]),bvh(to_idle(SHORTS[0],SHORTSW),SHORTS[1])];poke=np.zeros(len(V))
 for i in used:
-    p,n=Vector(V[i]),Vector(BNn[i]);hid[i]=any(t.ray_cast(p-n*.002,n,.07)[0] is not None for t in ct)
+    if V[i][2]<.55 or V[i][2]>1.50 or abs(V[i][0])>.60:continue
+    p,n=Vector(VI[i]),Vector(NI[i])
+    for t in cti:
+        a=t.ray_cast(p-n*.002,n,.07);b_=t.ray_cast(p+n*.002,-n,.045)
+        if a[0] is not None:hid[i]=True
+        if b_[0] is not None:hid[i]=True;poke[i]=max(poke[i],b_[3]+.002)
+HI=to_idle(HP,HW);HNI=normals(HI,HT);hpoke=np.zeros(len(HP));hhid=np.zeros(len(HP),bool)
+for i in np.nonzero(HP[:,2]<1.50)[0]:
+    p,n=Vector(HI[i]),Vector(HNI[i]);a=cti[0].ray_cast(p-n*.002,n,.07);b_=cti[0].ray_cast(p+n*.002,-n,.045);hhid[i]=a[0] is not None or b_[0] is not None
+    if b_[0] is not None:hpoke[i]=b_[3]+.003
 def erode(h,it):
     E=nbrs(len(V),F['body'])
     for _ in range(it):
         b=~h;h=h.copy();h[E[b[E[:,1]],0]]=False;h[E[b[E[:,0]],1]]=False
     return h
-hid=erode(hid,3);FOOT=V[:,2]<.060
+h0_=hid.copy();hid=erode(hid,2);V=V-BNn*np.where(h0_,np.maximum(poke,.006),0)[:,None];FOOT=V[:,2]<.060
 rf=[f for f in rest_f if not all(hid[i] for i in f) and not all(FOOT[i] for i in f)]
-RT=tri(rf);p,t,ww,nn=compact(V,RT,WM,BNn);c,_,_,_=paint(p,nn,t);sock=sm(-p[:,2],-.150,-.1485)
+p,fc_,(ww,pr_)=sub_quads(V,rf,[WM,VR],0);ww=ww/ww.sum(1,keepdims=True);t=tri(fc_);nn=normals(p,t);c,_,_,_=paint(pr_,nn,t);sock=sm(-p[:,2],-.150,-.1485)
 q=add('skinBody','skin',p,t,c,ww);q.N=nn
-hk=[f for f in hf if not (HP[f].mean(0)[2]<1.47 and all(ct[0].ray_cast(Vector(HP[i]),Vector(HNn[i]),.05)[0] is not None for i in f))]
-p,t,ww,nn,cc,*mm=compact(HP,tri(hk),HW,normals(HP,HT),hc,*[HMo[k] for k in mk]);q=add('skinHead','skin',p,t,cc,ww,morph=dict(zip(mk,mm)));q.N=nn
+hk=[f for f in hf if not all(hhid[i] for i in f)];HP=HP-HNn*np.where(hhid,np.maximum(hpoke,.006),0)[:,None]
+_Pc,_fc,_=sub_quads(V0,head_f,[WM[:,:3]],1)
+from mathutils.kdtree import KDTree
+_kd=KDTree(len(HPL))
+for _i,_q in enumerate(HPL):_kd.insert(_q,_i)
+_kd.balance();_m=np.array([_kd.find(q)[1] for q in _Pc]);assert max(_kd.find(q)[2] for q in _Pc)<2e-4
+_hk=set(map(tuple,hk));_fine=[];_co=[]
+for _b in range(len(head_f)):
+    _q=HPR[np.unique(hf[16*_b:16*_b+16])];_r=_q.mean(0);_on=_r[1]<-.085 and 1.527<_r[2]<1.690 and np.abs(_q[:,0]).max()<.072
+    if _on:_fine+=[f for f in hf[16*_b:16*_b+16] if tuple(f) in _hk]
+    elif any(tuple(f) in _hk for f in hf[16*_b:16*_b+16]):_co+=[[int(_m[i]) for i in f] for f in _fc[4*_b:4*_b+4]]
+_ce={tuple(sorted((f[i],f[(i+1)%4]))) for f in _co for i in range(4)};_nb={}
+for _x,_y in boundary(_fine):_nb.setdefault(_x,set()).add(_y);_nb.setdefault(_y,set()).add(_x)
+HNf=normals(HP,HT);_sn=0
+for _v,_s in _nb.items():
+    _s=list(_s)
+    if len(_s)==2 and tuple(sorted(_s)) in _ce:
+        _sn+=1
+        for A in (HP,HW,HNf,hc,*[HMo[k] for k in mk]):A[_v]=(A[_s[0]]+A[_s[1]])/2
+print('kafa ince',len(_fine),'kaba',len(_co),'dikis',_sn);hk=_fine+_co
+p,t,ww,nn,cc,*mm=compact(HP,tri(hk),HW,HNf,hc,*[HMo[k] for k in mk]);q=add('skinHead','skin',p,t,cc,ww,morph=dict(zip(mk,mm)));q.N=nn
 q=PARTS[-2]  # match normals across the head/body seam
 k={tuple(np.round(a,6)):b for a,b in zip(p,nn)}
 # ---------------- eyes, teeth, lashes
@@ -266,63 +318,13 @@ def helper(name,g,mat,colr,lv=0,th=0,disp=None):
         c_=EYE['L' if '-l-' in g else 'R'];d_=P-c_;r_=np.linalg.norm(d_,axis=1,keepdims=True);P=c_+d_/r_*np.minimum(r_,er+(r_-er)*.38)
     add(name,mat,P,np.concatenate([T,T[:,::-1]]) if th else T,colr,w,morph=dict(zip(mk,ms)))
 print([g for g in F if 'lash' in g or 'teeth' in g])
-helper('teethU','helper-upper-teeth','gloss',RGB(246,244,240));helper('teethL','helper-lower-teeth','gloss',RGB(236,232,226))
+helper('teethU','helper-upper-teeth','print',RGB(246,244,240));helper('teethL','helper-lower-teeth','print',RGB(236,232,226))
 for s_ in'lr':
     for k in(2,):
         if f'helper-{s_}-eyelashes-{k}' in F:helper(f'lash{s_}{k}',f'helper-{s_}-eyelashes-{k}','hair',RGB(22,14,12),0,1)
-# brows: tapered strokes laid on the face
-def onface(x,z):
-    h=htree.ray_cast(Vector((x,-.30,z)),Vector((0,1,0)));return np.array(h[0]),np.array(h[1])
-for sg,s_ in((1,'L'),(-1,'R')):
-    xs=np.linspace(.0115,.0560,12);t_=np.linspace(0,1,12);zs=EL_[2]+.0165+.0075*np.sin(np.clip(t_/.68,0,1)*np.pi/2)-.0085*sm(t_,.62,1);q=[onface(x*sg,z) for x,z in zip(xs,zs)];pt=np.array([a+b*.0012 for a,b in q]);nr=np.array([b for a,b in q])
-    wd=.0052*np.interp(t_,[0,.12,.45,.8,1],[.72,.98,1.0,.62,.12]);P,T,U=ribbon(pt,wd,wd*.0+.0022*np.interp(t_,[0,.1,.8,1],[.5,1,.8,.2]),nr,8);I,C=bary(HP,HT,htree,P)
-    if sg>0:T=T
-    add('brow'+s_,'hair',P,T,RGB(40,26,20),one(len(P),'head'),morph={k:xfer(HMo[k],HT,I,C) for k in mk})
-# ---------------- hair
-HC=np.array([0,-.045,1.632])
-def scalp(d):
-    h=htree.ray_cast(Vector(HC),Vector(d));return np.array(h[0]),np.array(h[1])
-def hairline(th):return np.interp(th,[0,20,36,48,58,70,84,96,120,180],[1.689,1.687,1.677,1.664,1.656,1.655,1.656,1.655,1.650,1.645])
-P,T=[],[];HPn=normals(HP,HT)
-# cap
-azs=np.radians(np.arange(0,360,7.5));CP=[];CC=[]
-for a in azs:
-    thd=abs((np.degrees(a)+180)%360-180);zl=hairline(thd)
-    lo,hi=-.3,1.5
-    for _ in range(20):
-        m=(lo+hi)/2;p,_n=scalp((np.sin(a)*np.cos(m),-np.cos(a)*np.cos(m),np.sin(m)))
-        if p[2]<zl:lo=m
-        else:hi=m
-    for i,u in enumerate(np.linspace(0,1,9)):
-        e=lo+(np.pi/2*.999-lo)*u;p,n_=scalp((np.sin(a)*np.cos(e),-np.cos(a)*np.cos(e),np.sin(e)));vol=np.interp(u,[0,.15,.5,1],[.0005,.003,.012,.018]);CP.append(p+n_*vol)
-n=len(azs);T=[]
-for k in range(n):
-    for i in range(8):a,b=k*9+i,((k+1)%n)*9+i;T+=[(a,b,b+1),(a,b+1,a+1)]
-add('hairCap','hair',CP,T,RGB(34,22,18),one(len(CP),'head'))
-def lock(a,e,ln,lift,flow,wid,seed,curl=.5,tint=0):
-    r=np.random.default_rng(seed);d=np.array([np.sin(a)*np.cos(e),-np.cos(a)*np.cos(e),np.sin(e)]);p,n_=scalp(d);p=p+n_*.004;K=10;st=ln/(K-1)
-    dr=N(n_*lift+np.asarray(flow,float));path=[p];ph=r.uniform(0,6.28);side=N(np.cross(dr,n_)+1e-6)
-    for i in range(1,K):
-        u=i/(K-1);q=path[-1];c_,nn_,_,_=htree.find_nearest(Vector(q));nn_=np.array(nn_);h=(q-np.array(c_))@nn_
-        want=np.asarray(flow,float);want=want-nn_*(want@nn_);want=N(want);dr=N(dr*(1-.30*u)+want*(.34)-nn_*(.5*u*u if h>.012 else -.35)+side*curl*.34*np.cos(ph+u*5.2))
-        path.append(q+dr*st)
-    u=np.linspace(0,1,K);wd=wid*np.interp(u,[0,.25,.6,.88,1],[.75,1,.92,.45,.04]);nr=[]
-    for q in path:nr.append(np.array(htree.find_nearest(Vector(q))[1]))
-    P,T,U=ribbon(path,wd,wd*.36,np.array(nr),8);uu=np.repeat(u,8);k=np.clip(.25+.45*U+.35*np.sin(uu*np.pi),0,1)*(.75+.5*r.random())+tint
-    c=RGB(30,19,15)*(1-k[:,None])+RGB(98,61,40)*k[:,None];add('lock','hair',P,T,np.clip(c,0,1),one(len(P),'head'))
-sd=0
-for row,(e0,cnt) in enumerate(((33,15),(40,17),(48,17),(57,16),(67,14),(78,10))):
-    for k in range(cnt):
-        f=(k+.5*(row%2)+.25)/cnt;sd+=1;r=np.random.default_rng(100+sd)
-        a=np.radians(-62+124*f+r.uniform(-3,3)) if row<3 else np.radians(-95+190*f+r.uniform(-4,4));e=np.radians(e0+r.uniform(-2,2)+ (4 if abs(np.degrees(a))>50 and row<2 else 0))
-        frontal=np.cos(a);flow=np.array((.42+.35*np.sin(a),.75,.35));lock(a,e,(.088-.004*row)*r.uniform(.75,1.15),1.25 if row<2 else .8,flow+r.normal(0,.10,3),.0118*r.uniform(.7,1.25),sd,.62)
-for row,(e0,cnt) in enumerate(((84,8),(70,16),(58,20),(46,22),(34,22),(23,20))):       # back and upper sides
-    for k in range(cnt):
-        sd+=1;r=np.random.default_rng(300+sd);a=np.radians(78+204*(k+.5*(row%2)+.25)/cnt+r.uniform(-4,4));e=np.radians(e0+r.uniform(-3,3));p,_=scalp((np.sin(a)*np.cos(e),-np.cos(a)*np.cos(e),np.sin(e)))
-        if p[2]<1.662:continue
-        sdw=abs(np.sin(a))**3*(e<np.radians(50));lock(a,e,.054*(1-.35*sdw)*r.uniform(.75,1.15),.42-.34*sdw,np.array((.22+.3*np.sin(a),.35-.3*np.cos(a),-.8))+r.normal(0,.12,3),.0112*r.uniform(.75,1.25),sd,.5)
+exec(open(os.path.join(HERE,'hair.py')).read())
 # ---------------- logo on chest and shorts (from assets/brand svg)
-BRAND=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','assets','brand','')
+BRAND=os.path.join(HERE,'..','..','assets','brand','')
 SVG=open(BRAND+'mbfit-wordmark.svg').read()
 def svgpolys(d):
     tk=re.findall(r'[MLHVCZ]|-?\d+\.?\d*',d);i=0;out=[];cur=None;cmd=None;p=(0,0)
@@ -486,10 +488,15 @@ for p in PARTS:
             tot+=k;h=tree.ray_cast(v,Vector(d),R)
             if h[0] is not None:s+=k*(1-(h[3]/R)**.7*.9)
         occ[i]=s/max(tot,1e-6)
-    f=1-np.clip(occ*{'skin':.75,'hair':.9,'gloss':.55}.get(p.mat,.8),0,.8)
-    tint=np.array([1,.62,.5]) if p.mat=='skin' else np.array([1,1,1]);p.col=p.col*(f[:,None]**(1/ (.35+.65*tint)) if p.mat=='skin' else f[:,None])
+    if p.name in('shirt','shorts','skinBody'):
+        Ec=np.unique(np.sort(np.concatenate([p.T[:,[0,1]],p.T[:,[1,2]],p.T[:,[2,0]]]),1),axis=0);dg_=np.maximum(np.bincount(Ec.ravel(),minlength=len(p.P)),1)[:,None];a_=np.zeros_like(p.P);np.add.at(a_,Ec[:,0],p.P[Ec[:,1]]);np.add.at(a_,Ec[:,1],p.P[Ec[:,0]]);el=np.linalg.norm(p.P[Ec[:,0]]-p.P[Ec[:,1]],axis=1).mean();cv=-((a_/dg_-p.P)*nn).sum(1)/el**2
+        for _ in range(3):
+            b_=np.zeros(len(cv));np.add.at(b_,Ec[:,0],cv[Ec[:,1]]);np.add.at(b_,Ec[:,1],cv[Ec[:,0]]);cv=.5*cv+.5*b_/dg_[:,0]
+        p95=np.percentile(np.abs(cv),92);cv=np.clip(cv/p95,-1,1);p.col=p.col*(1+np.where(cv>0,(.55 if p.mat!='skin' else .05),(.42 if p.mat!='skin' else .12))*cv)[:,None];print(p.name,'curv',p95.round(1))
+    p.occ=occ;f=1-np.clip(occ*{'skin':.75,'hair':.9,'gloss':.55}.get(p.mat,.8),0,.8)
+    tint=np.array([1,.80,.72]) if p.mat=='skin' else np.array([1,1,1]);p.col=p.col*(f[:,None]**(1/ (.35+.65*tint)) if p.mat=='skin' else f[:,None])
 print('tris',sum(len(p.T) for p in PARTS),'verts',sum(len(p.P) for p in PARTS));from collections import Counter
 cn=Counter()
 for p in PARTS:cn[p.name.rstrip('LR')]+=len(p.T)
 print(cn)
-import pickle;pickle.dump(dict(parts=[(p.name,p.mat,p.P,p.N,p.T,p.col,p.w,p.morph) for p in PARTS],BN=BN,EYE=EYE),open(os.path.join(tempfile.gettempdir(),'mbfit-char.pkl'),'wb'))
+import pickle;pickle.dump(dict(parts=[(p.name,p.mat,p.P,p.N,p.T,p.col,p.w,p.morph,getattr(p,'S',None)) for p in PARTS],BN=BN,EYE=EYE),open(os.path.join(tempfile.gettempdir(),'mbfit-char.pkl'),'wb'))

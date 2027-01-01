@@ -1,7 +1,7 @@
 import type { ImageSourcePropType } from "react-native";
 
 /** Karakterin oynatabildigi animasyonlar. Yeni hareket: registry.ts'e bir kayit + bir .glb dosyasi. */
-export type CharacterAnimation = "idle" | "thumbsUp" | "squat";
+export type CharacterAnimation = "idle" | "thumbsUp" | "cheer" | "clap" | "wave" | "squat";
 
 /** Kameranin kareye sigdirdigi alan ve karakterin donusu (metre / derece). */
 export type CharacterView = {
