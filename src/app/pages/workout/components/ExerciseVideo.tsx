@@ -3,14 +3,18 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Image, StyleSheet, Text, View } from "react-native";
 
+import { characterAnimationForExercise, FitnessCharacter } from "../../../../components/fitness-character";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
 
 type Props = {
   video: number | string | null;
   imageUrl: string;
+  exerciseName?: string;
+  /** Duraklatma ekrani acikken karakter de durur. */
+  paused?: boolean;
 };
 
-export function ExerciseVideo({ video, imageUrl }: Props) {
+export function ExerciseVideo({ video, imageUrl, exerciseName, paused = false }: Props) {
   const { colors } = useTheme();
   // Hook her zaman çağrılmalı; video yoksa player boş kalır ve VideoView
   // render edilmez (aşağıda source'a göre dallanıyoruz).
@@ -31,6 +35,18 @@ export function ExerciseVideo({ video, imageUrl }: Props) {
           allowsPictureInPicture={false}
         />
       </View>
+    );
+  }
+
+  // Video yoksa hareketi MBFit karakteri 3D gosterir; animasyonu olmayan egzersizlerde gorsel kalir.
+  const characterAnimation = characterAnimationForExercise(exerciseName);
+  if (characterAnimation) {
+    return (
+      <FitnessCharacter
+        animation={characterAnimation}
+        paused={paused}
+        style={[styles.wrapper, { borderColor: colors.border }]}
+      />
     );
   }
 

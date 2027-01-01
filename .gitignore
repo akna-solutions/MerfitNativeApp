@@ -44,3 +44,6 @@ example
 
 # Firebase (Android push) yapilandirmasi; EAS ortam degiskeni GOOGLE_SERVICES_JSON ile verilir
 google-services.json
+
+# karakter üretim hattı
+tools/character/__pycache__/
