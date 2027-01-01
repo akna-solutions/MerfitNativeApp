@@ -639,11 +639,23 @@ export type NewPersonalRecord = {
   reps: number;
 };
 
+/** Sunucunun antrenmani dogrulamama nedeni (TooShort, TooFewSets, SetsTooFast, ...). */
+export type WorkoutVerificationIssue = {
+  code: string;
+  message: string;
+};
+
 export type WorkoutSessionSummary = {
   sessionId: number;
   durationSeconds: number;
   caloriesBurned: number | null;
   newPersonalRecords: NewPersonalRecord[];
+  /**
+   * false ise antrenman kaydedildi ama seri, MB FIT puani, rozet ve rekor icin sayilmadi. Eski sunucular
+   * bu alani gondermez; o durumda dogrulanmis kabul edilir.
+   */
+  isVerified?: boolean;
+  verificationIssues?: WorkoutVerificationIssue[];
 };
 
 // ---- Nutrition ----
