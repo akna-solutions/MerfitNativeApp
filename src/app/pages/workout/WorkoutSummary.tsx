@@ -25,6 +25,11 @@ type Props = {
   serverCalories?: number | null;
   /** Sunucu oturum kimligi; kayit tamamlaninca kisa degerlendirme gosterilir. */
   sessionId?: number | null;
+  /**
+   * Sunucu antrenmani dogrulamadiysa (cok kisa, cok az set, setler saniyeler icinde girildi...) nedenler.
+   * null: dogrulandi ya da kayit henuz bitmedi.
+   */
+  unverifiedReasons?: string[] | null;
 };
 
 export function WorkoutSummary({
@@ -38,6 +43,7 @@ export function WorkoutSummary({
   onViewHistory,
   serverCalories = null,
   sessionId = null,
+  unverifiedReasons = null,
 }: Props) {
   const { colors } = useTheme();
   const setCount = Object.values(progress).reduce(
@@ -66,6 +72,24 @@ export function WorkoutSummary({
         <StatCard label="Kalori" value={`${estimatedCalories} kcal`} />
         <StatCard label="Hacim" value={`${volume.toLocaleString()} kg`} />
       </View>
+
+      {unverifiedReasons ? (
+        <View
+          testID="workout-unverified-notice"
+          accessibilityRole="summary"
+          style={[styles.noticeCard, { backgroundColor: colors.dangerBackground, borderColor: colors.dangerBorder }]}
+        >
+          <Text style={[styles.noticeTitle, { color: colors.text }]}>Bu antrenman puana sayılmadı</Text>
+          <Text style={[styles.noticeBody, { color: colors.textSecondary }]}>
+            Antrenmanın geçmişine kaydedildi ama seri, MB FIT puanı, rozet ve rekorlara eklenmedi.
+          </Text>
+          {unverifiedReasons.map((reason) => (
+            <Text key={reason} style={[styles.noticeReason, { color: colors.textSecondary }]}>
+              • {reason}
+            </Text>
+          ))}
+        </View>
+      ) : null}
 
       {personalRecords.length > 0 ? (
         <View style={styles.prSection}>
@@ -139,6 +163,10 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 18, fontWeight: "700" },
   statLabel: { fontSize: 11, marginTop: 4 },
   prSection: { marginTop: 20, gap: 10 },
+  noticeCard: { marginTop: 20, borderRadius: 16, padding: 16, borderWidth: 1, gap: 6 },
+  noticeTitle: { fontSize: 15, fontWeight: "700" },
+  noticeBody: { fontSize: 13, lineHeight: 18 },
+  noticeReason: { fontSize: 13, lineHeight: 18 },
   prCard: {
     borderRadius: 16,
     padding: 16,

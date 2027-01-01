@@ -148,6 +148,8 @@ export function ActiveWorkout({ workoutId, workoutTitle, workoutPlanDayId }: Pro
   const [loadError, setLoadError] = useState<string | null>(null);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
   const [serverCalories, setServerCalories] = useState<number | null>(null);
+  // Sunucu antrenmani dogrulamadiysa nedenler (puan/seri/rekor icin sayilmadi); dogrulandiysa null.
+  const [unverifiedReasons, setUnverifiedReasons] = useState<string[] | null>(null);
 
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [phase, setPhase] = useState<WorkoutPhase>("exercise");
@@ -365,6 +367,11 @@ export function ActiveWorkout({ workoutId, workoutTitle, workoutPlanDayId }: Pro
         caloriesBurned: estimateWorkoutCalories(setLogs.current.size),
       });
       setServerCalories(summary.caloriesBurned ?? null);
+      setUnverifiedReasons(
+        summary.isVerified === false
+          ? (summary.verificationIssues ?? []).map((issue) => issue.message).filter(Boolean)
+          : null,
+      );
       setPersonalRecords(
         summary.newPersonalRecords.map((pr) => ({
           exerciseName: pr.exerciseName,
@@ -568,6 +575,7 @@ export function ActiveWorkout({ workoutId, workoutTitle, workoutPlanDayId }: Pro
         personalRecords={personalRecords}
         saveStatus={saveStatus}
         serverCalories={serverCalories}
+        unverifiedReasons={unverifiedReasons}
         sessionId={sessionId}
         onDone={handleDone}
         onViewHistory={
