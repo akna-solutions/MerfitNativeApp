@@ -67,6 +67,7 @@ export class CharacterScene {
   ) {
     this.renderer = new WebGLRenderer({ canvas: canvasFor(gl), context: gl, antialias: true });
     this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.3;
     this.renderer.setPixelRatio(1);
     this.scene.background = new Color(background);
 

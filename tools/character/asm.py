@@ -92,7 +92,7 @@ for n,c,r,mt in(('logoW',LG.WHITE,.42,0),('logoB',LG.BLUE,.42,0),('kauBeyaz',(.8
     m=bl.M(n);m.set(Base_Color=(*c,1),Roughness=r,Metallic=float(mt));MAT[n]=m.m
 al,ro,hh=cached('shoe',src('shoe3.py','uvb.py'),lambda:list(SH3.tex()));MAT['saya']=pbr('saya',al,ro,uvb.normal(uvb.blur(hh.astype(np.float32),.8),1.1)).m
 em=bl.M('goz');t=em.tex(bl.img(EY.iris_tex(),'iris'));em.l(t.outputs[0],em.b.inputs['Base Color']);em.set(Roughness=.07,Coat_Weight=1.,Coat_Roughness=.02,Subsurface_Weight=.04,Subsurface_Radius=(.004,.002,.001));MAT['goz']=em.m
-MAT['sac']=HR.hairmat(bl,'sac',(.026,.0112,.0054));MAT['sakal']=HR.hairmat(bl,'sakal',(.013,.006,.0034));MAT['kas']=HR.hairmat(bl,'kas',(.0085,.0042,.0027));MAT['kirpik']=HR.hairmat(bl,'kirpik',(.004,.002,.0015))
+MAT['sac']=HR.hairmat(bl,'sac',(.026,.0112,.0054));MAT['sakal']=HR.hairmat(bl,'sakal',(.013,.006,.0034),.62,.7);MAT['kas']=HR.hairmat(bl,'kas',(.0085,.0042,.0027));MAT['kirpik']=HR.hairmat(bl,'kirpik',(.004,.002,.0015))
 # ---- parcalar: ad -> (P, yuzler, agirlik, malzeme, uv, fuv, alt bolme)
 PT={};hid=d['hid']
 kp=[k for k,f in enumerate(F['body']) if not all(hid[i] for i in f) and not (V0[f][:,2].max()<.112)]
