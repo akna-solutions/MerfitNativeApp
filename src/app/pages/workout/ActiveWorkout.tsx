@@ -670,6 +670,8 @@ export function ActiveWorkout({ workoutId, workoutTitle, workoutPlanDayId }: Pro
                 <ExerciseVideo
                   video={currentExercise.video}
                   imageUrl={currentExercise.imageUrl}
+                  exerciseName={currentExercise.name}
+                  paused={phase === "paused" || exitModalVisible}
                 />
                 <ExerciseInfo
                   name={currentExercise.name}

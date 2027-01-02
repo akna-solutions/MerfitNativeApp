@@ -346,6 +346,19 @@ export function ProfileScreen() {
             </SettingsSection>
           </View>
 
+          {__DEV__ ? (
+            <View style={[styles.padded, styles.sectionGap]}>
+              <SettingsSection title="Geliştirme">
+                <SettingsRow
+                  icon="body-outline"
+                  title="MBFit koçu önizleme"
+                  onPress={() => router.push("/pages/character" as never)}
+                  isLast
+                />
+              </SettingsSection>
+            </View>
+          ) : null}
+
           <View style={[styles.padded, styles.sectionGap]}>
             <SettingsSection title="Uygulama">
               <SettingsRow

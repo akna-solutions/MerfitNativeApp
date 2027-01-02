@@ -4,6 +4,8 @@ import { DumbbellSpinner } from "../../../../shared/motion/DumbbellSpinner";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { OnboardingButton } from "../../onboarding/components/OnboardingButton";
+import { FitnessCharacter } from "../../../../components/fitness-character";
+import { useCharacterAnimation } from "../../../../hooks/useCharacterAnimation";
 import { useTheme } from "../../../../shared/theme/ThemeContext";
 import type { SaveStatus } from "../ActiveWorkout";
 
@@ -29,11 +31,16 @@ export function WorkoutComplete({
   onDone,
 }: Props) {
   const { colors } = useTheme();
+  // Karakter bir kez basparmagini kaldirir, sonra beklemeye gecer.
+  const coach = useCharacterAnimation("idle", "thumbsUp");
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={["top", "bottom"]}>
       <View style={styles.center}>
-        <View style={[styles.badge, { backgroundColor: colors.primaryPressed }]}>
-          <Ionicons name="checkmark" size={30} color="#FFFFFF" />
+        <View style={styles.coachBlock}>
+          <FitnessCharacter {...coach.characterProps} style={styles.coach} />
+          <View style={[styles.badge, { backgroundColor: colors.primaryPressed, borderColor: colors.background }]}>
+            <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+          </View>
         </View>
 
         <Text style={[styles.title, { color: colors.text }]}>ANTRENMAN TAMAMLANDI</Text>
@@ -104,13 +111,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  // Kucuk ekranlarda istatistik ve butonlara yer kalmasi icin karakter kuculebilir.
+  coachBlock: { alignSelf: "stretch", flexShrink: 1, height: 300, minHeight: 150, alignItems: "center", marginBottom: 36 },
+  coach: { flex: 1, alignSelf: "stretch", borderRadius: 24 },
   badge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    position: "absolute",
+    bottom: -18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 4,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 24,
   },
   title: {
     fontSize: 20,
