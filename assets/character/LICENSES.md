@@ -1,6 +1,9 @@
 # Karakterin üçüncü taraf kaynakları
 
 - Gövde ağı: MakeHuman temel modeli ve şekil hedefleri, CC0.
+- Ten ve göz dokularının kaynağı: MakeHuman sistem varlıkları, CC0. Renk, sakal gölgesi, gözenek ve parlaklık bizde işlendi.
+- Logodaki "Fit" yazısı: Open Sans Bold, SIL Open Font License 1.1. Yazı tipi dosyası uygulamaya girmez, yalnızca harf şekli kullanılır.
+- Saç, sakal, tişört, şort, ayakkabı ve saat bu proje için üretildi; üçüncü taraf marka veya model içermez.
 - Bekleme, tebrik, sevinme, alkış ve selam animasyonlarının hareket kaydı: Microsoft Rocketbox Avatar Library, MIT Lisansı (aşağıda).
 
 ```

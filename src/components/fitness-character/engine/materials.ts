@@ -17,11 +17,14 @@ type Look = {
 };
 
 const LOOKS: Record<string, Look> = {
-  skin: { sheen: [0xffc9a8, 0.3, 3], gloss: [0.1, 0.35], scatter: [0xff5a36, 0.3] },
-  cloth: { sheen: [0xaab8d8, 0.22, 2.2], gloss: [0, 0] },
-  hair: { sheen: [0xb58a68, 0.12, 3], gloss: [0, 0], strand: true },
-  shoe: { sheen: [0xdfe8ff, 0.12, 3], gloss: [0.1, 0.5] },
-  gloss: { sheen: [0xffffff, 0.05, 3], gloss: [0.75, 0.9] },
+  skin: { sheen: [0xffc9a8, 0.16, 3], gloss: [0.09, 0.35], scatter: [0xff5a36, 0.28] },
+  cloth: { sheen: [0x9fb2dc, 0.2, 1.7], gloss: [0, 0] },
+  hair: { sheen: [0xb58a68, 0.08, 3], gloss: [0, 0], strand: true },
+  fur: { sheen: [0xb58a68, 0.03, 3], gloss: [0, 0], strand: true },
+  shoe: { sheen: [0xdfe8ff, 0.08, 3], gloss: [0.08, 0.5] },
+  solid: { sheen: [0xdfe8ff, 0.07, 3], gloss: [0.03, 0.4] },
+  eye: { sheen: [0xffffff, 0.02, 3], gloss: [0.55, 0.9] },
+  gloss: { sheen: [0xffffff, 0.05, 3], gloss: [0.6, 0.9] },
 };
 
 const glsl = (value: number) => value.toFixed(4);
@@ -89,7 +92,7 @@ function studioChunk(look: Look): string {
       "float mbTH = dot(mbT, mbH);",
       "float mbLit = smoothstep(-0.2, 0.5, dot(normal, mbKey));",
       "float mbS = sqrt(max(0.0, 1.0 - mbTH * mbTH));",
-      "outgoingLight += mbLit * (diffuseColor.rgb * 2.6 * pow(mbS, 14.0) + vec3(0.16, 0.12, 0.09) * pow(mbS, 90.0)) * (0.3 + 0.7 * mbSky);",
+      "outgoingLight += mbLit * (diffuseColor.rgb * 1.5 * pow(mbS, 14.0) + vec3(0.10, 0.07, 0.05) * pow(mbS, 90.0)) * (0.3 + 0.7 * mbSky);",
     );
   }
   return lines.join("\n");

@@ -11,12 +11,13 @@ import {
   MathUtils,
   Mesh,
   MeshBasicMaterial,
-  NoToneMapping,
+  NeutralToneMapping,
   PerspectiveCamera,
   RingGeometry,
   Scene,
   WebGLRenderer,
   type AnimationAction,
+  type MeshStandardMaterial,
   type Object3D,
 } from "three";
 
@@ -65,7 +66,7 @@ export class CharacterScene {
     private readonly events: CharacterSceneEvents,
   ) {
     this.renderer = new WebGLRenderer({ canvas: canvasFor(gl), context: gl, antialias: true });
-    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.setPixelRatio(1);
     this.scene.background = new Color(background);
 
@@ -242,6 +243,11 @@ function disposeTree(root: Object3D): void {
     if (!mesh.isMesh) return;
     mesh.geometry.dispose();
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    materials.forEach((material) => material.dispose());
+    materials.forEach((material) => {
+      const { map, normalMap } = material as MeshStandardMaterial;
+      map?.dispose();
+      normalMap?.dispose();
+      material.dispose();
+    });
   });
 }

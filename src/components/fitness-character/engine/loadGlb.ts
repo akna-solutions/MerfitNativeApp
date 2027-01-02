@@ -3,6 +3,8 @@ import { File } from "expo-file-system";
 import { Platform } from "react-native";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 
+import { nativeTexturePlugin } from "./nativeTextures";
+
 const buffers = new Map<number, Promise<ArrayBuffer>>();
 
 async function readAsset(source: number): Promise<ArrayBuffer> {
@@ -29,5 +31,7 @@ function assetBuffer(source: number): Promise<ArrayBuffer> {
 }
 
 export async function loadGlb(source: number): Promise<GLTF> {
-  return new GLTFLoader().parseAsync(await assetBuffer(source), "");
+  const loader = new GLTFLoader();
+  if (Platform.OS !== "web") loader.register(nativeTexturePlugin);
+  return loader.parseAsync(await assetBuffer(source), "");
 }

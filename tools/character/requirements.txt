@@ -1,2 +1,5 @@
 numpy
+scipy
+pillow
+fonttools
 bpy==5.3.1

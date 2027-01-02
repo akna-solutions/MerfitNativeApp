@@ -85,7 +85,7 @@ def thumbs(u):
     o=P.out();m=B.out()
     # bas ve omurga: kaydin canli onay hareketi, kol ise yazilan hareket
     o=mixout(o,m,.55,only=lambda b:b.startswith(('neck','head')));w=bump(t,1.25,1.62,.10);bl=blink(t,(.18,2.75))
-    return Fixed(o,P.err),dict(smile=.55+.45*kb,open=.12*kb,blinkR=max(w,bl),blinkL=max(.18*w,bl),brows=.08+.55*kb),(-3*kb,0)
+    return Fixed(o,P.err),dict(smile=.55+.45*kb,open=.06*kb,blinkR=max(w,bl),blinkL=max(.18*w,bl),brows=.06+.22*kb),(-3*kb,0)
 def squat(u):
     """inis 1.5 sn kontrollu, altta kisa bekleme, guclu kalkis; govde, kafa ve kollar hafif gecikmeli"""
     D_=3.4;f=lambda u:ss(np.clip((u-.03)/.43,0,1))**1.05 if u<.53 else 1-(lambda q:1-(1-q)**2.2*(1+1.2*q))(np.clip((u-.53)/.33,0,1))

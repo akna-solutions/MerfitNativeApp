@@ -21,7 +21,7 @@ BODYI=None
 def simulate(P,fc,w,pin,grow,frames=45,bend=.6,tens=18,gap=.004,grav=1.,thick=.006,pre=None,selfc=False):
     """P: dinlenme pozu. pin: 0..1 sabitleme. Sonuc dinlenme pozunda doner."""
     global BODYI
-    import hashlib;h_=hashlib.md5(b''.join(np.ascontiguousarray(np.round(np.asarray(a,float),6)).tobytes() for a in(P,w,pin,np.asarray(grow)*np.ones(len(P)),[frames,bend,tens,gap,grav,thick],LR,LT))).hexdigest();cf=os.path.join(tempfile.gettempdir(),f'mbfit-cloth-{h_}.npy')
+    import hashlib;h_=hashlib.md5(b''.join(np.ascontiguousarray(np.round(np.asarray(a,float),6)).tobytes() for a in(P,w,pin,np.asarray(grow)*np.ones(len(P)),[frames,bend,tens,gap,grav,thick],LR,LT))).hexdigest();cf=f'/tmp/cl_{h_}.npy'
     if os.path.exists(cf):return np.load(cf)
     if BODYI is None:BODYI=body_idle()
     X=to_idle(P,w);BX,bf=BODYI;bn=normals(BX,tri(bf));bt=bvh(BX,tri(bf));Ec=nbrs(len(P),fc)

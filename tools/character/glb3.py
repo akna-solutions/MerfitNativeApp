@@ -1,9 +1,10 @@
-# char.py ciktisi + clips.py -> models/mbfit-character.glb ve animations/*.glb
-import tempfile,pickle,json,struct,sys,numpy as np
+# /tmp/char.pkl + klipler -> mbfit-character.glb (bagimliliksiz yazici)
+import pickle,json,struct,sys,numpy as np
 import os;os.environ['CHAR']='1'
 from rig2 import *
 from clips import CLIPS
-d=pickle.load(open(os.path.join(tempfile.gettempdir(),'mbfit-char.pkl'),'rb'));BN=d['BN'];EYE=d['EYE'];OUT=sys.argv[1]
+TD=sys.argv[2];EMB=os.environ.get('EMBED')=='1';from base3 import HK
+d=pickle.load(open('/tmp/mob.pkl','rb'));BN=d['BN'];EYE=d['EYE'];OUT=sys.argv[1]
 def par(b):
     s=b[-2:] if b[-2:] in('.L','.R') else '';c=b[:-2] if s else b
     if c=='root':return None
@@ -24,7 +25,7 @@ def headp(b):
     if c in m:return m[c]*([1,1,1] if s=='.L' else [-1,1,1])
     return j(b)
 HD=np.array([headp(b) for b in BN])
-def big(p,k=.13):
+def big(p,k=HK):
     q=np.clip((p[:,2:3]-1.45)/.08,0,1);c=np.array([0,-.035,1.455]);return c+(p-c)*(1+k*q*q*(3-2*q))
 HD=big(HD);PA=[BN.index(par(b)) if par(b) else -1 for b in BN]
 # Blender (x,-y fwd,z up) -> glTF (y up, +z fwd)
@@ -43,34 +44,38 @@ def sparse(a):
     """ifade sekli: yalniz oynayan noktalar (seyrek accessor)"""
     i=np.nonzero(np.abs(a).max(1)>1)[0];i=i if len(i) else np.array([0]);push(i.astype('<u4'),5125,'SCALAR');acc.pop();vi=len(views)-1;push(np.ascontiguousarray(a[i]),5122,'VEC3');acc.pop();vv=len(views)-1;b=np.zeros_like(a);b[i]=a[i]
     acc.append(dict(componentType=5122,normalized=True,count=len(a),type='VEC3',min=b.min(0).astype(float).tolist(),max=b.max(0).astype(float).tolist(),sparse=dict(count=len(i),indices=dict(bufferView=vi,componentType=5125),values=dict(bufferView=vv))));return len(acc)-1
-lin=lambda c:np.where(c<=.04045,c/12.92,((np.clip(c,0,1)+.055)/1.055)**2.4)
-MATS=dict(skin=(.58,0),cloth=(.86,0),hair=(.52,0),shoe=(.55,0),gloss=(.12,0),print=(.6,0),unlit=(1,0))
+MATS=dict(skin=(.52,0),cloth=(.82,0),hair=(.45,0),fur=(.55,0),shoe=(.62,0),eye=(.08,0),solid=(.62,0),gloss=(.10,0));TEX=dict(skin='skin',cloth='cloth',shoe='shoe',eye='eye',hair='hair')
 QC=np.array([0,.9,0.]);QS=1.0;QM=np.diag([QS,QS,QS,1.]);QM[:3,3]=QC;groups={}
-for nme,mat,P,N_,T,col,w,mo,sd_ in d['parts']:
-    g=('face' if nme.startswith(('skinHead','teeth','lash','brow')) and mat!='x' else 'body');groups.setdefault((g,mat),[]).append((nme,P,N_,T,col,w,mo,sd_))
-mk=['smile','open','blinkL','blinkR','brows'];mats=[];mid={};meshes={'face':[],'body':[]};tt=0;vt=0
+for nme,mat,P,N_,T,uv,w,col,mo,sd_ in d['parts']:
+    g='face' if mo or nme.startswith(('Sakal','Kas','Kirpik')) else 'body';groups.setdefault((g,mat),[]).append((nme,P,N_,T,uv,col,w,mo,sd_))
+mk=['smile','open','blinkL','blinkR','brows'];mats=[];mid={};meshes={'face':[],'body':[]};tt=0;vt=0;images=[];textures=[]
+def tex(f):
+    if not EMB:return None
+    b=open(f'{TD}/{f}','rb').read();o=sum(len(x) for x in bufs);bufs.append(b+b'\0'*((-len(b))%4));views.append(dict(buffer=0,byteOffset=o,byteLength=len(b)));images.append(dict(bufferView=len(views)-1,mimeType='image/png' if f.endswith('png') else 'image/jpeg',name=f.split('.')[0],extras=dict(zip(('width','height'),__import__('PIL.Image',fromlist=['x']).open(f'{TD}/{f}').size))));textures.append(dict(source=len(images)-1,sampler=0));return dict(index=len(textures)-1)
 for (g,mat),L_ in groups.items():
     if mat not in mid:
-        mid[mat]=len(mats);r,m=MATS[mat];M_=dict(name=mat,pbrMetallicRoughness=dict(baseColorFactor=[1,1,1,1],metallicFactor=m,roughnessFactor=r))
-        if mat=='cloth':M_['doubleSided']=True
-        if mat=='unlit':M_['extensions']={'KHR_materials_unlit':{}}
+        mid[mat]=len(mats);r,m=MATS[mat];M_=dict(name=mat,pbrMetallicRoughness=dict(metallicFactor=m,roughnessFactor=r));n_=TEX.get(mat)
+        if n_ and EMB:
+            M_['pbrMetallicRoughness']['baseColorTexture']=tex(n_+('.png' if mat=='hair' else '.jpg'))
+            if os.path.exists(f'{TD}/{n_}_normal.jpg'):M_['normalTexture']=tex(n_+'_normal.jpg')
+        if mat in('hair','fur','cloth'):M_['doubleSided']=True
+        if mat=='hair':M_['alphaMode']='MASK';M_['alphaCutoff']=.35
         mats.append(M_)
-    o=0;Ps=[];Ns=[];Ts=[];Cs=[];Ws=[];Ms={k:[] for k in mk}
-    Ss=[]
-    for nme,P,N_,T,col,w,mo,sd_ in L_:
-        Ss.append(np.tile([0,0,1.],(len(P),1)) if sd_ is None else sd_)
-        P=big(P);mo={k:v*1.13 for k,v in mo.items()};Ps.append(P);Ns.append(N_);Ts.append(T+o);Cs.append(col);Ws.append(w);o+=len(P)
+    o=0;Ps=[];Ns=[];Ts=[];Cs=[];Ws=[];Us=[];Ms={k:[] for k in mk};Ss=[]
+    for nme,P,N_,T,uv,col,w,mo,sd_ in L_:
+        Ss.append(np.tile([0,0,1.],(len(P),1)) if sd_ is None else sd_);Ps.append(P);Ns.append(N_);Ts.append(T+o);Cs.append(col);Ws.append(w);Us.append(uv);o+=len(P)
         for k in mk:Ms[k].append(mo.get(k,np.zeros_like(P)))
-    P=(np.concatenate(Ps)@C.T-QC)/QS;Nn=np.concatenate(Ns)@C.T;T=np.concatenate(Ts);col=np.concatenate(Cs);w=np.concatenate(Ws)
+    P=(np.concatenate(Ps)@C.T-QC)/QS;Nn=np.concatenate(Ns)@C.T;T=np.concatenate(Ts);col=np.concatenate(Cs);w=np.concatenate(Ws);uv=np.concatenate(Us)
     ix=np.argsort(-w,1)[:,:4];ww=np.take_along_axis(w,ix,1);ww/=ww.sum(1,keepdims=True);q=np.round(ww*255).astype(int);q[:,0]+=255-q.sum(1);ix=np.where(q>0,ix,0)
     Nn=Nn/np.maximum(np.linalg.norm(Nn,axis=1,keepdims=True),1e-9)
     pad=lambda a,v,t:np.concatenate([a,np.full((len(a),1),v,t)],1)
     at_=dict(POSITION=push(pad(np.round(P*32767).astype('<i2'),0,'<i2').copy(),5122,'VEC3',34962,True,mm=True),NORMAL=push(pad(np.round(Nn*127).astype('i1'),0,'i1').copy(),5120,'VEC3',34962,True),
-      COLOR_0=push(pad(np.round(lin(np.clip(col,0,1))*65535).astype('<u2'),65535,'<u2').copy(),5123,'VEC4',34962,True),JOINTS_0=push(ix.astype('u1').copy(),5121,'VEC4',34962),WEIGHTS_0=push(q.astype('u1').copy(),5121,'VEC4',34962,True))
-    if mat=='hair':at_['_STRAND']=push(pad(np.round(np.concatenate(Ss)@C.T*127).astype('i1'),0,'i1').copy(),5120,'VEC4',34962,True)
+      COLOR_0=push(pad(np.round(np.clip(col,0,1)*65535).astype('<u2'),65535,'<u2').copy(),5123,'VEC4',34962,True),JOINTS_0=push(ix.astype('u1').copy(),5121,'VEC4',34962),WEIGHTS_0=push(q.astype('u1').copy(),5121,'VEC4',34962,True))
+    if mat in TEX:at_['TEXCOORD_0']=push(np.round(np.c_[uv[:,0],1-uv[:,1]].clip(0,1)*65535).astype('<u2').copy(),5123,'VEC2',34962,True)
+    if mat in('hair','fur'):at_['_STRAND']=push(pad(np.round(np.concatenate(Ss)@C.T*127).astype('i1'),0,'i1').copy(),5120,'VEC4',34962,True)
     pr=dict(attributes=at_,indices=push(T.ravel().astype('<u2' if len(P)<65536 else '<u4'),5123 if len(P)<65536 else 5125,'SCALAR',34963),material=mid[mat])
     if g=='face':pr['targets']=[dict(POSITION=sparse(np.round(np.concatenate(Ms[k])@C.T/QS*32767).astype('<i2'))) for k in mk]
-    meshes[g].append(pr);tt+=len(T);vt+=len(P)
+    meshes[g].append(pr);tt+=len(T);vt+=len(P);print(g,mat,len(T),len(P))
 q4=lambda R:(lambda w:w)(rq(R))
 def rq(R):
     t=np.trace(R)
@@ -86,11 +91,11 @@ for i,p in enumerate(PA):
 ibm=np.tile(np.eye(4),(len(BN),1,1));ibm[:,:3,3]=-HG;ibm=ibm@QM;ib=push(np.transpose(ibm,(0,2,1)).reshape(-1,16).astype('<f4').copy(),5126,'MAT4')
 nb=len(BN);nodes+=[dict(name='MBFit_Face',mesh=0,skin=0),dict(name='MBFit_Body',mesh=1,skin=0),dict(name='MBFit',children=[0,nb,nb+1])]
 def write(path,js):
-    bn=b''.join(bufs);js=dict(asset=dict(version='2.0',generator='MBFit character pipeline',copyright='MBFit. Base body mesh: MakeHuman (CC0)'),extensionsRequired=['KHR_mesh_quantization'],scene=0,scenes=[dict(nodes=[nb+2])],nodes=nodes,accessors=acc,bufferViews=views,buffers=[dict(byteLength=len(bn))],**js)
+    bn=b''.join(bufs);js=dict(asset=dict(version='2.0',generator='MBFit character pipeline',copyright='MBFit. Base body mesh and skin photo: MakeHuman (CC0)'),extensionsRequired=['KHR_mesh_quantization'],scene=0,scenes=[dict(nodes=[nb+2])],nodes=nodes,accessors=acc,bufferViews=views,buffers=[dict(byteLength=len(bn))],**js)
     jb=json.dumps(js,separators=(',',':')).encode();jb+=b' '*((-len(jb))%4)
     open(path,'wb').write(struct.pack('<4sII',b'glTF',2,28+len(jb)+len(bn))+struct.pack('<I4s',len(jb),b'JSON')+jb+struct.pack('<I4s',len(bn),b'BIN\0')+bn);print(path,round((28+len(jb)+len(bn))/1e6,3),'MB')
 os.makedirs(OUT+'/models',exist_ok=True);os.makedirs(OUT+'/animations',exist_ok=True)
-write(OUT+'/models/mbfit-character.glb',dict(extensionsUsed=['KHR_mesh_quantization','KHR_materials_unlit'],meshes=[dict(name='Face',primitives=meshes['face'],weights=[0]*len(mk),extras=dict(targetNames=mk)),dict(name='Body',primitives=meshes['body'])],materials=mats,skins=[dict(joints=list(range(nb)),inverseBindMatrices=ib,skeleton=0)]))
+write(OUT+'/models/mbfit-character.glb',dict(extensionsUsed=['KHR_mesh_quantization'],**(dict(images=images,textures=textures,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)]) if EMB else {}),meshes=[dict(name='Face',primitives=meshes['face'],weights=[0]*len(mk),extras=dict(targetNames=mk)),dict(name='Body',primitives=meshes['body'])],materials=mats,skins=[dict(joints=list(range(nb)),inverseBindMatrices=ib,skeleton=0)]))
 print('tris',tt,'verts',vt,'bones',nb,'draws',sum(map(len,meshes.values())))
 # klipler: ayni iskelet dugumleri + ifade agirliklarini tasiyan tek ucgenlik "Face" taslagi
 nodes[nb]=dict(name='MBFit_Face',mesh=0);nodes[nb+1]=dict(name='MBFit_Body')
