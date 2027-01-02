@@ -22,7 +22,9 @@ python extract_mocap.py /yol/Microsoft-Rocketbox /yol/mocap   # bir kez
 python stage1.py                                              # gövde + tişört/şort kumaş simülasyonu
 python sheet.py 1440 1800 32 yuz on yan arka ucceyrek basparmak bekleme   # render (SOUT: çıktı klasörü)
 TEX=2048 python mobile.py /tmp/mtex                           # seyreltilmiş model + dokular
-EMBED=1 python glb3.py ../../assets/character /tmp/mtex       # uygulama modeli + animasyonlar
+python dress.py                                               # kıyafet ağırlıkları, kumaş altındaki teni atma
+EMBED=1 python glb3.py ../../assets/character /tmp/mtex       # uygulama modeli + sosyal animasyonlar
+EX=1 python glb3.py ../../assets/character /tmp/mtex          # egzersiz animasyonları (ekipmanlı)
 python mixamo.py /tmp/mtex /tmp/mix                           # FBX, GLB ve .blend (mixamorig kemik adları)
 ```
 
@@ -36,6 +38,9 @@ python mixamo.py /tmp/mtex /tmp/mix                           # FBX, GLB ve .ble
 | `shoe3.py` | Spor ayakkabı |
 | `asm.py`, `bl.py` | Parçaları birleştirir; Blender malzeme, ışık ve kamera yardımcıları |
 | `rig.py`, `rig2.py`, `mocap.py`, `clips.py` | İskelet, hareket aktarımı ve animasyonlar |
+| `moves2.py`, `exercises.py` | Egzersiz pozları, tekrar temposu, kamera yönü |
+| `props3.py` | Halter, dambıl, bench, kablo istasyonu gibi ekipmanlar |
+| `dress.py` | Geniş açılı hareketlerde kıyafetten ten taşmasını önler |
 | `mobile.py`, `glb3.py`, `mixamo.py`, `sheet.py` | Çıktılar |
 
 ## Yeni hareket eklemek
@@ -44,6 +49,13 @@ python mixamo.py /tmp/mtex /tmp/mix                           # FBX, GLB ve .ble
 2. `EMBED=1 ONLY=<klip> python glb3.py ../../assets/character /tmp/mtex` çalıştır: 60-140 KB'lık yeni bir animasyon dosyası oluşur.
 3. Uygulamada `src/components/fitness-character/types.ts` ve `registry.ts` dosyalarına kaydı ekle, poster görselini
    `assets/character/posters/` altına koy.
+
+### Egzersiz
+
+1. `moves2.py` içindeki `MV` sözlüğüne pozu (`f(s)`: s=0 başlangıç, s=1 hareketin diğer ucu), kamerayı, ekipmanı ve tempoyu ekle.
+2. `EX=1 ONLY=<ad> python glb3.py ../../assets/character /tmp/mtex` çalıştır. Kadraj değerleri `/tmp/views.json` dosyasına yazılır.
+3. `src/components/fitness-character/exercises.ts` dosyasına kaydı ekle. Anahtar, egzersizin katalogdaki adıdır
+   (`Lat Pulldown` için `lat-pulldown`); katalogdaki ad farklıysa `ALIASES` listesine yaz.
 
 ## Dokular
 

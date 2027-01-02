@@ -95,18 +95,37 @@ def write(path,js):
     jb=json.dumps(js,separators=(',',':')).encode();jb+=b' '*((-len(jb))%4)
     open(path,'wb').write(struct.pack('<4sII',b'glTF',2,28+len(jb)+len(bn))+struct.pack('<I4s',len(jb),b'JSON')+jb+struct.pack('<I4s',len(bn),b'BIN\0')+bn);print(path,round((28+len(jb)+len(bn))/1e6,3),'MB')
 os.makedirs(OUT+'/models',exist_ok=True);os.makedirs(OUT+'/animations',exist_ok=True)
-write(OUT+'/models/mbfit-character.glb',dict(extensionsUsed=['KHR_mesh_quantization'],**(dict(images=images,textures=textures,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)]) if EMB else {}),meshes=[dict(name='Face',primitives=meshes['face'],weights=[0]*len(mk),extras=dict(targetNames=mk)),dict(name='Body',primitives=meshes['body'])],materials=mats,skins=[dict(joints=list(range(nb)),inverseBindMatrices=ib,skeleton=0)]))
+if os.environ.get('EX')!='1':write(OUT+'/models/mbfit-character.glb',dict(extensionsUsed=['KHR_mesh_quantization'],**(dict(images=images,textures=textures,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)]) if EMB else {}),meshes=[dict(name='Face',primitives=meshes['face'],weights=[0]*len(mk),extras=dict(targetNames=mk)),dict(name='Body',primitives=meshes['body'])],materials=mats,skins=[dict(joints=list(range(nb)),inverseBindMatrices=ib,skeleton=0)]))
 print('tris',tt,'verts',vt,'bones',nb,'draws',sum(map(len,meshes.values())))
 # klipler: ayni iskelet dugumleri + ifade agirliklarini tasiyan tek ucgenlik "Face" taslagi
 nodes[nb]=dict(name='MBFit_Face',mesh=0);nodes[nb+1]=dict(name='MBFit_Body')
 FN=dict(idle='idle',thumbsUp='thumbs-up',squat='squat',cheer='cheer',clap='clap',wave='wave')
-for nme,(dur,fps,fn) in CLIPS.items():
-    if os.environ.get('ONLY') and nme not in os.environ['ONLY']:continue
+EX=os.environ.get('EX')=='1';BASE=len(nodes)
+if EX:
+    import exercises as XX
+    FN={m:m for m in XX.NAMES};CLIPS={m:None for m in XX.NAMES}
+def mesh3(parts,name):
+    """ekipman mesh'i: malzeme basina bir parca, renk nokta renginde"""
+    pr=[]
+    for mt in('solid','gloss'):
+        L_=[p for p in parts if p[3][1]==mt];o=0;Ps=[];Ns=[];Ts=[];Cs=[]
+        if not L_:continue
+        for P,N_,T,(c,_) in L_:Ps.append(P);Ns.append(N_);Ts.append(T+o);Cs.append(np.tile(c,(len(P),1)));o+=len(P)
+        P=np.concatenate(Ps)@C.T;Nn=np.concatenate(Ns)@C.T;col=np.concatenate(Cs);f4=lambda a,v:np.concatenate([a,np.full((len(a),1),v)],1)
+        pr.append(dict(material=('solid','gloss').index(mt),indices=push(np.concatenate(Ts).ravel().astype('<u2'),5123,'SCALAR',34963),attributes=dict(POSITION=push(f4(np.round(P*32767),0).astype('<i2').copy(),5122,'VEC3',34962,True,mm=True),NORMAL=push(f4(np.round(Nn*127),0).astype('i1').copy(),5120,'VEC3',34962,True),COLOR_0=push(f4(np.round(np.clip(col,0,1)**1*255),255).astype('u1').copy(),5121,'VEC4',34962,True))))
+    return dict(name=name,primitives=pr)
+VIEWS={};TAU2=2*np.pi
+if EX:
+    PV=np.concatenate([p[2] for p in d['parts']]);WV=np.concatenate([p[6] for p in d['parts']]).argmax(1);BBOX=[PV[WV==i][::max(1,(WV==i).sum()//60)] for i in range(nb)]
+for nme in CLIPS:
+    if os.environ.get('ONLY') and nme not in os.environ['ONLY'].split(','):continue
+    dur,fps,fn,stat=XX.build(nme) if EX else (*CLIPS[nme],[]);del nodes[BASE:];nodes[nb+2]['children']=[0,nb,nb+1];nodes[nb+2].pop('name',0);nodes[nb+2]['name']='MBFit';PD={};BX=[]
     bufs=[];views=[];acc=[];anims=[];z3=push(np.array([[0,0,0],[1e-4,0,0],[0,1e-4,0]],'<f4'),5126,'VEC3',34962,mm=True)
-    n=int(round(dur*fps))+1;tm=push((np.arange(n)/fps).astype('<f4'),5126,'SCALAR',mm=True);Q=np.zeros((n,nb,4));Tr=np.zeros((n,nb,3));Mo=np.zeros((n,len(mk)));errs=set()
+    n=int(round(dur*fps))+1;dt=dur/(n-1);tm=push((np.arange(n)*dt).astype('<f4'),5126,'SCALAR',mm=True);Q=np.zeros((n,nb,4));Tr=np.zeros((n,nb,3));Mo=np.zeros((n,len(mk)));errs=set()
     for f in range(n):
-        D_,mo,eye=fn(f/fps/dur);X=D_.out();errs|=set(D_.err);R=np.array([X[b][0] if b in X else np.eye(3) for b in BN]);t=np.array([X[b][1] if b in X else np.zeros(3) for b in BN])
+        D_,mo,eye,*dy=fn(f/(n-1));X=D_.out();[PD.setdefault(k,[]).append(v) for k,v in (dy[0] if dy else {}).items()];errs|=set(D_.err);R=np.array([X[b][0] if b in X else np.eye(3) for b in BN]);t=np.array([X[b][1] if b in X else np.zeros(3) for b in BN])
         for s_ in'LR':i=BN.index('eye.'+s_);h=BN.index('head');R[i]=R[h]@Rz(eye[0])@Rx(-eye[1]);t[i]=R[h]@HD[i]+t[h]-R[i]@HD[i]
+        if EX and f%3==0:BX.append(np.concatenate([(np.einsum('ij,kj->ki',R[i],BBOX[i])+t[i]) for i in range(nb) if len(BBOX[i])]))
         W_=np.einsum('bij,bj->bi',R,HD)+t
         for i,p in enumerate(PA):
             RP=R[p] if p>=0 else np.eye(3);l=C@(RP.T@R[i])@C.T;q=rq(l);Q[f,i]=q if f==0 or q@Q[f-1,i]>=0 else -q
@@ -123,4 +142,25 @@ for nme,(dur,fps,fn) in CLIPS.items():
             if b!='root':print('  tr',b,np.abs(Tr[:,i]-rest).max().round(4))
             chan(Tr[:,i].astype('<f4').copy(),5126,'VEC3',i,'translation')
     chan(Mo.ravel().astype('<f4').copy(),5126,'SCALAR',nb,'weights');anims.append(dict(name=nme,samplers=sm_,channels=ch))
-    write(f'{OUT}/animations/{FN[nme]}.glb',dict(extensionsUsed=['KHR_mesh_quantization'],meshes=[dict(name='Face',primitives=[dict(attributes=dict(POSITION=z3),targets=[dict(POSITION=z3)]*len(mk))],weights=[0]*len(mk),extras=dict(targetNames=mk))],animations=anims))
+    ms=[dict(name='Face',primitives=[dict(attributes=dict(POSITION=z3),targets=[dict(POSITION=z3)]*len(mk))],weights=[0]*len(mk),extras=dict(targetNames=mk))];ex={}
+    if stat or PD:
+        pre='P_'+nme.replace('-','_')+'_';grp=len(nodes);nodes.append(dict(name=pre+'props',children=[]));nodes[nb+2]['children']=[0,nb,nb+1,grp]
+        def node(k,parts,**kw):nodes[grp]['children'].append(len(nodes));ms.append(mesh3(parts,pre+k));nodes.append(dict(name=pre+k,mesh=len(ms)-1,**kw));return len(nodes)-1
+        if stat:node('static',[[p[0]/2.5,*p[1:]] for p in stat],scale=[2.5]*3);BX.append(np.concatenate([p[0] for p in stat]))
+        for k,v in PD.items():
+            q=np.array([rq(C@a[0]@C.T) for a in v])
+            for f in range(1,n):q[f]*=1 if q[f]@q[f-1]>=0 else -1
+            t=np.array([C@a[1] for a in v]);l=[a[2] for a in v];me=XX.dynmesh(nme,k);ni=node(k,me,translation=t[0].tolist(),rotation=q[0].tolist(),**(dict(scale=[l[0],1,1]) if l[0] else {}))
+            V=np.concatenate([p[0] for p in me]);[BX.append((V*([a[2] or 1,1,1]))@a[0].T+a[1]) for a in v[::3]]
+            if np.ptp(q,0).max()>1e-4:chan(np.round(q*32767).astype('<i2').copy(),5122,'VEC4',ni,'rotation',True)
+            if np.ptp(t,0).max()>1e-5:chan(t.astype('<f4').copy(),5126,'VEC3',ni,'translation')
+            if l[0] and np.ptp(l)>1e-5:chan(np.c_[l,np.ones(n),np.ones(n)].astype('<f4').copy(),5126,'VEC3',ni,'scale')
+        ex['materials']=[dict(name=m_,pbrMetallicRoughness=dict(metallicFactor=MATS[m_][1],roughnessFactor=MATS[m_][0])) for m_ in('solid','gloss')]
+    if EX:
+        (lx,ly,lz),(tx,ty,tz),_=XX.MV[nme][3];yaw=np.degrees(np.arctan2(-lx,-(ly-ty)));tilt=(lz-tz)/np.hypot(lx,ly-ty);V=np.concatenate(BX)@C.T@Ry(yaw).T if 0 else np.concatenate(BX)@C.T
+        # kadraj: butun tekrar boyunca vucut + ekipman + zemin halkasi, perspektif dahil (kart orani ~1.45)
+        q_=np.linspace(0,TAU2,24);ring=XX.MV[nme][4] not in('mat','treadmill');V=np.concatenate([V,np.c_[.52*np.cos(q_),np.full(24,-.016),.52*np.sin(q_)]][:None if ring else len(V)]);a=np.radians(yaw);b_=np.arctan(tilt);X_=V[:,0]*np.cos(a)+V[:,2]*np.sin(a);Z_=-V[:,0]*np.sin(a)+V[:,2]*np.cos(a);cx=0.;cy=1.;h_=w_=2.
+        for _ in range(12):
+            d_=max(h_,w_/1.45)/2/np.tan(np.radians(12))*np.hypot(1,tilt);yy=V[:,1]-cy;dep=yy*np.sin(b_)+Z_*np.cos(b_);k_=d_/(d_-dep);x=(X_-cx)*k_;y=(yy*np.cos(b_)-Z_*np.sin(b_))*k_;x0,x1,y0,y1=x.min(),x.max(),y.min(),y.max();cx+=(x0+x1)/2;cy+=(y0+y1)/2/np.cos(b_);h_=y1-y0;w_=x1-x0
+        VIEWS[nme]=dict(zip(('centerX','centerY','height','width','yaw','tilt'),map(float,(round(cx,2),round(cy,2),round(h_*1.05/np.hypot(1,tilt),2),round(w_*1.05/np.hypot(1,tilt),2),round(yaw),round(tilt,2)))));VIEWS[nme]['floor']=ring;json.dump({**(json.load(open('/tmp/views.json')) if os.path.exists('/tmp/views.json') else {}),nme:VIEWS[nme]},open('/tmp/views.json','w'));print(VIEWS[nme])
+    write(f'{OUT}/animations/{FN[nme]}.glb',dict(extensionsUsed=['KHR_mesh_quantization'],meshes=ms,**ex,animations=anims))
