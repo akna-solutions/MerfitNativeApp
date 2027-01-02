@@ -94,6 +94,8 @@ for l in L_:
 def save(a,n,q=88,size=None):
     im=Image.fromarray((np.clip(a,0,1)*255+.5).astype(np.uint8));im=im.resize(size,Image.LANCZOS) if size else im
     im.save(f'{OUT}/{n}',**(dict(quality=q,subsampling=0) if n.endswith('jpg') else dict(optimize=True)))
+for l in L_:
+    if l[0]=='SaatKayis':l[2]=l[2]+l[3]*.0014   # seyreltilmis deri kayistan tasmasin
 save(SKT[0],'skin.jpg',90,(2048,2048) if TN>=2048 else None);save(SKT[2],'skin_normal.jpg',88,(1024,1024));save(np.clip(CAL*1.0,0,1)**.86,'cloth.jpg',90,(1024,1024));save(CNR,'cloth_normal.jpg',88,(1024,1024));save(al,'shoe.jpg',90,(2048,256));save(uvb.normal(uvb.blur(hh.astype(np.float32),.8),1.1),'shoe_normal.jpg',86,(2048,256));save(EY.iris_tex(),'eye.jpg',90,(512,512))
 W_,H_=1024,1024;r=np.random.default_rng(11);im=np.zeros((H_,W_,4),np.float32);y=np.linspace(0,1,H_);cw=W_//4;xx=np.arange(cw)
 lum=np.zeros((H_,W_));alp=np.zeros((H_,W_))
