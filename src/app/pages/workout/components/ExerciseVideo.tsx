@@ -50,6 +50,18 @@ export function ExerciseVideo({ video, imageUrl, exerciseName, paused = false }:
     );
   }
 
+  // Ne animasyon ne gorsel varsa bos kutu yerine bekleyen koc gosterilir.
+  if (!imageUrl) {
+    return (
+      <View style={[styles.wrapper, { borderColor: colors.border }]}>
+        <FitnessCharacter animation="idle" paused={paused} style={styles.media} />
+        <View style={styles.placeholderBadge}>
+          <Text style={styles.placeholderLabel}>Bu hareketin gösterimi yakında</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.wrapper, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <Image source={{ uri: imageUrl }} style={styles.media} />

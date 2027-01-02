@@ -1,4 +1,4 @@
-# asm.py'deki ayni karakterden mobil model: seyreltilmis mesh, sac kartlari, tek dosyada dokular -> /tmp/mob.pkl + dokular
+# asm.py'deki ayni karakterden mobil model: seyreltilmis mesh, sac kartlari, tek dosyada dokular -> /tmp/mob0.pkl + dokular
 import sys;from asm import *
 import pickle
 OUT=sys.argv[1];os.makedirs(OUT,exist_ok=True)
@@ -106,6 +106,6 @@ for c in range(4):
         t=np.clip(y/L,0,1);cx=(x0+(x1-x0)*st(t,.05,1.)+am*np.sin(t*7+ph))*cw;ww=wb*cw*(1-.75*t**2);d=np.abs(xx[None]-cx[:,None]);a=np.clip(ww[:,None]-d+.5,0,1)*(y<L)[:,None];sh=br*(1-.35*(d/np.maximum(ww[:,None],.1))**2);S_=slice(c*cw,(c+1)*cw);lum[:,S_]=lum[:,S_]*(1-a)+sh*a;alp[:,S_]=np.maximum(alp[:,S_],a)
 base=np.array([.088,.042,.022]);col=np.clip(base*(.35+1.25*lum[...,None]),0,1)**(1/2.2);cov=alp[...,None]>.02;col=uvb.dilate(col.astype(np.float32),cov[...,0],40);col[~(col.sum(2)>0)]=(base*.6)**(1/2.2)
 save(np.concatenate([col,alp[...,None]],2),'hair.png',size=(512,512))
-pickle.dump(dict(parts=L_,BN=BN,EYE=EYE),open('/tmp/mob.pkl','wb'));from collections import Counter;c=Counter()
+pickle.dump(dict(parts=L_,BN=BN,EYE=EYE),open('/tmp/mob0.pkl','wb'));from collections import Counter;c=Counter()
 for l in L_:c[l[1]]+=len(l[4])
 print(c,'ucgen',sum(c.values()));print({f:os.path.getsize(OUT+'/'+f)//1024 for f in os.listdir(OUT)})

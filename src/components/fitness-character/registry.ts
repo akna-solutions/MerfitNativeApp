@@ -1,3 +1,4 @@
+import { EXERCISE_ANIMATIONS, findExerciseAnimation } from "./exercises";
 import type { CharacterAnimation, CharacterAnimationDefinition, CharacterView } from "./types";
 
 /** Tum animasyonlarin ortak modeli: tek yuz, tek vucut, tek kiyafet. */
@@ -60,19 +61,10 @@ export const CHARACTER_ANIMATIONS: Record<CharacterAnimation, CharacterAnimation
     view: { ...FULL_BODY, width: 1.25, yaw: 38 },
     label: "MBFit koçu squat hareketini gösteriyor",
   },
+  ...EXERCISE_ANIMATIONS,
 };
 
-/**
- * Egzersiz adi -> karakter animasyonu. Yalnizca formu birebir uyan hareketler eslenir; benzer ama farkli
- * hareketler (Front Squat, Bulgarian Split Squat...) kendi animasyonlari gelene kadar mevcut gorselle kalir.
- */
-const EXERCISE_ANIMATIONS: Record<string, CharacterAnimation> = {
-  squat: "squat",
-  "back squat": "squat",
-  "bodyweight squat": "squat",
-};
-
+/** Egzersizin animasyonu. Yalnizca formu ve ekipmani uyan hareketler eslenir; karsiligi yoksa null. */
 export function characterAnimationForExercise(exerciseName: string | null | undefined): CharacterAnimation | null {
-  if (!exerciseName) return null;
-  return EXERCISE_ANIMATIONS[exerciseName.trim().toLowerCase().replace(/[\s-]+/g, " ")] ?? null;
+  return exerciseName ? findExerciseAnimation(exerciseName) : null;
 }

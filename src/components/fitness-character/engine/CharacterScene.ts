@@ -30,6 +30,7 @@ import { applyStudioLook, KEY_LIGHT, RIM_LIGHT, SKY_LIGHT } from "./materials";
 const FOV = 24;
 /** Ayakkabi tabaninin model icindeki yuksekligi. */
 const FLOOR_Y = -0.016;
+const DEFAULT_TILT = 0.06;
 const FACE_TRACK = ".morphTargetInfluences";
 
 /** Uygulamanin kullandigi GL yuzeyi: expo-gl baglami (native) veya tarayici WebGL2 baglami. */
@@ -51,6 +52,9 @@ export class CharacterScene {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FOV, 1, 0.1, 30);
   private readonly actions = new Map<CharacterAnimation, AnimationAction>();
+  /** Animasyon dosyasindan gelen ekipman (halter, bench...); karakterle ayni kokte durur. */
+  private readonly props = new Map<CharacterAnimation, Object3D>();
+  private readonly floor: Mesh[];
   private readonly weights = new Map<string, number>();
   private mixer: AnimationMixer | null = null;
   private model: Object3D | null = null;
@@ -77,7 +81,8 @@ export class CharacterScene {
     // Arkadan gelen mavi isik: siyah kiyafeti zeminden ayirir ve marka rengini tasir.
     const rim = new DirectionalLight(RIM_LIGHT.color, RIM_LIGHT.intensity);
     rim.position.set(...RIM_LIGHT.position);
-    this.scene.add(key, rim, floorShadow(), floorRing(accent));
+    this.floor = [floorShadow(), floorRing(accent)];
+    this.scene.add(key, rim, ...this.floor);
   }
 
   async load(): Promise<void> {
@@ -89,9 +94,7 @@ export class CharacterScene {
     gltf.scene.traverse((object) => {
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
-      // Iskeletli mesh'in sinir kutusu dinlenme pozuna gore hesaplanir; karakter zaten hep karede.
-      mesh.frustumCulled = false;
-      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(applyStudioLook);
+      prepareMesh(mesh);
       if (mesh.morphTargetInfluences) this.faceMeshes.push(mesh.name);
     });
     this.model = gltf.scene;
@@ -113,8 +116,13 @@ export class CharacterScene {
     let action = this.actions.get(name);
     if (!action) {
       const gltf = await loadGlb(CHARACTER_ANIMATIONS[name].source);
-      if (this.disposed) return;
-      action = this.actions.get(name) ?? mixer.clipAction(this.prepareClip(gltf.animations[0]), model);
+      if (this.disposed) {
+        disposeTree(gltf.scene);
+        return;
+      }
+      const ready = this.actions.get(name);
+      if (!ready) this.attachProps(name, gltf.scene, model);
+      action = ready ?? mixer.clipAction(this.prepareClip(gltf.animations[0]), model);
       const { loop } = CHARACTER_ANIMATIONS[name];
       action.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
       // Biten tek seferlik hareket son karesinde durur; sonraki animasyona oradan gecilir.
@@ -138,6 +146,8 @@ export class CharacterScene {
         action.setEffectiveWeight(weight);
         if (weight === 0 && name !== this.current && action.isRunning()) action.stop();
       }
+      for (const [name, group] of this.props) group.visible = name === this.current;
+      for (const mesh of this.floor) mesh.visible = definition.view.floor !== false;
       this.frame(definition.view, delta);
     }
     this.mixer?.update(delta);
@@ -151,6 +161,18 @@ export class CharacterScene {
     this.mixer?.stopAllAction();
     disposeTree(this.scene);
     this.renderer.dispose();
+  }
+
+  /** Ekipmani modele tasir; klip kanallari dugumleri adiyla bulur, bu yuzden klip baglanmadan once eklenir. */
+  private attachProps(name: CharacterAnimation, source: Object3D, model: Object3D): void {
+    const group = findProps(source);
+    if (!group) return;
+    group.visible = false;
+    group.traverse((object) => {
+      if ((object as Mesh).isMesh) prepareMesh(object as Mesh);
+    });
+    model.add(group);
+    this.props.set(name, group);
   }
 
   /** Ifade (gulumseme, goz kirpma) kanalini dosyadaki taslaktan modelin yuz parcalarina baglar. */
@@ -182,13 +204,30 @@ export class CharacterScene {
       height: MathUtils.lerp(from.height, target.height, t),
       width: MathUtils.lerp(from.width, target.width, t),
       yaw: MathUtils.lerp(from.yaw, target.yaw, t),
+      centerX: MathUtils.lerp(from.centerX ?? 0, target.centerX ?? 0, t),
+      tilt: MathUtils.lerp(from.tilt ?? DEFAULT_TILT, target.tilt ?? DEFAULT_TILT, t),
     };
     this.view = view;
     const distance = cameraDistance(view, this.camera.aspect, FOV);
-    this.camera.position.set(0, view.centerY + distance * 0.06, distance);
-    this.camera.lookAt(0, view.centerY, 0);
+    this.camera.position.set(view.centerX, view.centerY + distance * view.tilt, distance);
+    this.camera.lookAt(view.centerX, view.centerY, 0);
     if (this.model) this.model.rotation.y = MathUtils.degToRad(view.yaw);
   }
+}
+
+function prepareMesh(mesh: Mesh): void {
+  // Iskeletli mesh'in sinir kutusu dinlenme pozuna gore hesaplanir; karakter ve ekipman zaten hep karede.
+  mesh.frustumCulled = false;
+  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(applyStudioLook);
+}
+
+/** Ekipman dugumu: tools/character/glb3.py "P_<klip>_props" adiyla yazar. */
+function findProps(source: Object3D): Object3D | null {
+  let found: Object3D | null = null;
+  source.traverse((object) => {
+    if (/^P_.+_props$/.test(object.name)) found = object;
+  });
+  return found;
 }
 
 /** three bir canvas bekler; React Native'de canvas yoktur, cizim dogrudan GL baglamina gider. */
